@@ -17,7 +17,7 @@
       "parentId": "wrk_filesvc",
       "name": "Base Environment",
       "data": {
-        "base_url": "http://127.0.0.1:8000",
+        "base_url": "https://pocabrhil-production.up.railway.app",
         "file_id": "PASTE_FILE_ID_HERE",
         "token": "token-ana",
         "tenant": "acme"

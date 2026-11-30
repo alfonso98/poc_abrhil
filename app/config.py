@@ -7,6 +7,11 @@ MB = 1024 * 1024
 # SQLite by default so the demo runs with zero setup.
 # For PostgreSQL: DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/files
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/file_service.db")
+# Railway (and most hosts) give "postgresql://" or "postgres://"; SQLAlchemy needs the psycopg driver name.
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
 IS_POSTGRES = DATABASE_URL.startswith("postgresql")
 DB_SCHEMA = "file_service" if IS_POSTGRES else None  # plan: `file_service` schema
 

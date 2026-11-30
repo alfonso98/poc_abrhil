@@ -47,3 +47,13 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 ## Not in the POC (per the plan)
 
 Real Knox and Azure adapters, Alembic, 7z/rar encrypted-archive check (zip only), ingress limits, metrics, the role list for Presupuestos (placeholder in config), second safeguard for the scan bypass (the mock adapter is the bypass here).
+
+## Deploy on Railway
+
+1. Push this folder to a GitHub repo. In Railway: **New Project > Deploy from GitHub repo** (it detects the `Dockerfile` and `railway.json`).
+2. **+ New > Database > PostgreSQL**. In the app service, add variable `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (reference variable).
+3. Add a **Volume** to the app service, mount path `/data` (keeps mock Blob files across deploys).
+4. Variables to set: `MOCK_SCAN_DELAY_SECONDS=8`, `SCAN_WAIT_SECONDS=60`.
+5. **Settings > Networking > Generate Domain**. Open `https://<domain>/docs` to try the API; in Insomnia set `base_url` to the same domain.
+
+Note: the demo tokens are public in this README, so keep the URL private.

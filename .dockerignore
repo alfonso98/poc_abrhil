@@ -1,0 +1,9 @@
+.venv
+data
+__pycache__
+*.pyc
+insomnia
+samples
+smoke_test.py
+README.md
+.git

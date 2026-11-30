@@ -1,0 +1,1 @@
+This file never gets a scan verdict (name contains "stuck").

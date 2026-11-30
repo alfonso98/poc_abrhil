@@ -1,0 +1,322 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-11-29T00:00:00.000Z",
+  "__export_source": "file-service-poc",
+  "resources": [
+    {
+      "_id": "wrk_filesvc",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "Abrhil File Service POC",
+      "scope": "collection"
+    },
+    {
+      "_id": "env_base",
+      "_type": "environment",
+      "parentId": "wrk_filesvc",
+      "name": "Base Environment",
+      "data": {
+        "base_url": "http://127.0.0.1:8000",
+        "file_id": "PASTE_FILE_ID_HERE",
+        "token": "token-ana",
+        "tenant": "acme"
+      },
+      "sortKey": 0
+    },
+    {
+      "_id": "fld_files",
+      "_type": "request_group",
+      "parentId": "wrk_filesvc",
+      "name": "Files API",
+      "sortKey": 1
+    },
+    {
+      "_id": "env_u0",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "Ana (acme, uploader)",
+      "data": {
+        "token": "token-ana",
+        "tenant": "acme"
+      },
+      "sortKey": 1
+    },
+    {
+      "_id": "env_u1",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "Beto (acme, approver)",
+      "data": {
+        "token": "token-beto",
+        "tenant": "acme"
+      },
+      "sortKey": 2
+    },
+    {
+      "_id": "env_u2",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "Dani (acme, auditor)",
+      "data": {
+        "token": "token-dani",
+        "tenant": "acme"
+      },
+      "sortKey": 3
+    },
+    {
+      "_id": "env_u3",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "Carla (globex, uploader)",
+      "data": {
+        "token": "token-carla",
+        "tenant": "globex"
+      },
+      "sortKey": 4
+    },
+    {
+      "_id": "env_u4",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "Expired token",
+      "data": {
+        "token": "token-expired",
+        "tenant": "acme"
+      },
+      "sortKey": 5
+    },
+    {
+      "_id": "req_1",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "1. Upload budget.pdf (new key each send)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/files",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "{% uuid 'v4' %}"
+        }
+      ],
+      "sortKey": 1,
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "type": "file",
+            "fileName": "samples/budget.pdf"
+          },
+          {
+            "name": "purpose",
+            "value": "general"
+          }
+        ]
+      }
+    },
+    {
+      "_id": "req_2",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "2. Upload budget.pdf (FIXED key - retry demo)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/files",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "demo-fixed-key-1"
+        }
+      ],
+      "sortKey": 2,
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "type": "file",
+            "fileName": "samples/budget.pdf"
+          },
+          {
+            "name": "purpose",
+            "value": "general"
+          }
+        ]
+      }
+    },
+    {
+      "_id": "req_3",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "3. Upload eicar.com (malware test file)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/files",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "{% uuid 'v4' %}"
+        }
+      ],
+      "sortKey": 3,
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "type": "file",
+            "fileName": "samples/eicar.com"
+          },
+          {
+            "name": "purpose",
+            "value": "general"
+          }
+        ]
+      }
+    },
+    {
+      "_id": "req_4",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "4. Upload stuck.txt (never scanned)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/files",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "{% uuid 'v4' %}"
+        }
+      ],
+      "sortKey": 4,
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "type": "file",
+            "fileName": "samples/stuck.txt"
+          },
+          {
+            "name": "purpose",
+            "value": "general"
+          }
+        ]
+      }
+    },
+    {
+      "_id": "req_5",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "5. Status (poll)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/files/{{ _.file_id }}/status",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        }
+      ],
+      "sortKey": 5
+    },
+    {
+      "_id": "req_6",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "6. Verify (consumer backend)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/files/verify",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "sortKey": 6,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"file_ids\": [\"{{ _.file_id }}\"]\n}"
+      }
+    },
+    {
+      "_id": "req_7",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "7. Download",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/files/{{ _.file_id }}/download",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        }
+      ],
+      "sortKey": 7
+    },
+    {
+      "_id": "req_8",
+      "_type": "request",
+      "parentId": "fld_files",
+      "name": "8. Audit trail (auditor only)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/files/{{ _.file_id }}/audit",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        }
+      ],
+      "sortKey": 8
+    }
+  ]
+}

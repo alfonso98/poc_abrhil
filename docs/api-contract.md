@@ -58,11 +58,24 @@ field names, never values).
 | --- | --- | --- | --- |
 | `UPLOADING` | no | Bytes are still arriving | yellow |
 | `PENDING_SCAN` | no | Stored, waiting for the Defender verdict | yellow |
-| `SCAN_REVIEW_REQUIRED` | no | No clean verdict in time, or content changed. A person must review | yellow |
+| `SCAN_REVIEW_REQUIRED` | no | No clean verdict in time, the scanner could not finish, or content changed. A person must review (a late clean or malicious verdict still resolves it) | yellow |
 | `CLEAN` | **yes** | Scanned, no threats | green |
 | `MALICIOUS` | no | Threat found. Content deleted | red |
-| `REJECTED` | no | Final. The file cannot be scanned and is not accepted. `reason` says why, e.g. `ENCRYPTED_ARCHIVE` | red |
+| `REJECTED` | no | Final. The file cannot be scanned and is not accepted (password-protected 7z/rar, reported by the scanner; its content is deleted). `reason` says why, e.g. `ENCRYPTED_ARCHIVE` | red |
 | `UPLOAD_FAILED` | no | The upload did not finish. Upload again | red |
 
 Only `CLEAN` is usable. No role changes that. `reason` is a stable code (`OK`, `SCAN_PENDING`, `SCAN_REVIEW_REQUIRED`,
 `FILE_REJECTED`, `ENCRYPTED_ARCHIVE`, `UPLOAD_FAILED`, ...); `FILE_NOT_FOUND` appears only inside `verify`, together with state `UNKNOWN`.
+
+## How a scan verdict becomes a state (story 10)
+
+| Scanner says | Result |
+|---|---|
+| `No threats found`, newer than the last write | `CLEAN` (also if it arrives late, from `SCAN_REVIEW_REQUIRED`) |
+| `Malicious` | `MALICIOUS`, content deleted (also late) |
+| `SAM259210` (password protected) | `REJECTED` / `ENCRYPTED_ARCHIVE`, content deleted |
+| any other `SAMxxxxxx` code, or a text we have never seen | waits, then `SCAN_REVIEW_REQUIRED` (`SCAN_NOT_COMPLETED`); never clean |
+| nothing, wait (`SCAN_WAIT_SECONDS`, default 120 s) over | `SCAN_REVIEW_REQUIRED` (`SCAN_TIMEOUT`) |
+| a verdict older than the blob's last write | ignored, same as no verdict |
+| content changed or missing (ETag differs) | `SCAN_REVIEW_REQUIRED` (`CONTENT_MISMATCH`), also from `CLEAN` |
+| storage cannot be reached | nothing changes; the next poll tries again |

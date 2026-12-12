@@ -23,9 +23,9 @@ from azure.storage.blob import BlobClient, BlobServiceClient, ContainerClient
 from app import config
 from app.domain.errors import StartupError
 from app.domain.ports import BlobProps, LimitExceeded, StorageError
+from app.domain.scan import ScanResult, parse_scan_tags
 
 BLOCK_BYTES = 4 * 1024 * 1024
-SCAN_RESULT_TAG = "Malware Scanning scan result"
 _PATH = re.compile(r"^[A-Za-z0-9_.@\-]{1,64}/[0-9a-f\-]{36}$")
 # Azurite's published development account. Not a secret: the emulator only listens on localhost.
 _EMULATOR_ACCOUNT = "devstoreaccount1"
@@ -170,5 +170,5 @@ class AzureScanReader:
     def __init__(self, store: AzureBlobStore) -> None:
         self._store = store
 
-    def get_scan_tag(self, blob_path: str) -> str | None:
-        return self._store.get_tags(blob_path).get(SCAN_RESULT_TAG)
+    def get_scan_result(self, blob_path: str) -> ScanResult | None:
+        return parse_scan_tags(self._store.get_tags(blob_path))

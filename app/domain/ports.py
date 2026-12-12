@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import BinaryIO, Protocol
 
 from .identity import Identity
+from .scan import ScanResult
 
 
 class LimitExceeded(Exception):
@@ -56,8 +57,11 @@ class BlobStore(Protocol):
 
 
 class ScanResultReader(Protocol):
-    def get_scan_tag(self, blob_path: str) -> str | None:
-        """Raw verdict written by the scanner. None means no verdict yet."""
+    def get_scan_result(self, blob_path: str) -> ScanResult | None:
+        """The scanner's verdict in the service's own terms. None: no verdict yet (or the blob is gone).
+
+        Raises StorageError when the storage cannot be reached: that is not a verdict and not a missing one.
+        """
         ...
 
 

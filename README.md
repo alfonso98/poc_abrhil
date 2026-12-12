@@ -104,7 +104,7 @@ modes chosen with `APP_MODE`: `api` (default), `reconcile` and `migrate`.
 Adding a change: edit the models, run `uv run alembic revision --autogenerate -m "what changed" --rev-id 0002`, review the
 file, and commit both. A test fails if the models and migrations disagree.
 
-Useful settings: `MOCK_SCAN_DELAY_SECONDS` (default 8), `SCAN_WAIT_SECONDS` (default 60), `IDENTITY_JWT_SECRET`.
+Useful settings: `MOCK_SCAN_DELAY_SECONDS` (default 8), `SCAN_WAIT_SECONDS` (default 120), `IDENTITY_JWT_SECRET`.
 Reconcile job (CronJob equivalent): `uv run python -m app.reconcile`. Tests: `uv run pytest` (they use a temporary database and fast fake scans; no server needed).
 
 ## Identity (simplified until Knox)
@@ -149,7 +149,7 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 3. *6. Verify* returns `all_usable: true` - what a consumer backend (Presupuestos) calls before confirming.
 4. *2. Upload (FIXED key)* twice: same `file_id`, no second transfer. Change the file and resend: `409`.
 5. **Dani** (admin) - Status/Download Ana's file: allowed. **Beto** (approver, no grant): `404`. **Carla** (other company): `404`. Tenant header not in the token: `403`.
-6. **Ana** - *3. Upload eicar.txt* (create `samples/eicar.txt` yourself with the public EICAR test string; it is not committed because antivirus tools flag it), poll: `MALICIOUS`, content deleted. *4. stuck.txt*: after 60 s `SCAN_REVIEW_REQUIRED`.
+6. **Ana** - *3. Upload eicar.txt* (create `samples/eicar.txt` yourself with the public EICAR test string; it is not committed because antivirus tools flag it), poll: `MALICIOUS`, content deleted. *4. stuck.txt*: after the wait (`SCAN_WAIT_SECONDS`) `SCAN_REVIEW_REQUIRED`; a file named `protected.txt` shows `REJECTED`.
 7. **Dani** - *8. Audit trail* (admin only, POC) shows who did what, with correlation ids and no file names.
 
 ## Data model (`app/domain/models.py`)
@@ -166,7 +166,7 @@ Real Knox (needed before real pilot users) and Azure adapters (stories 07, 10), 
 1. Push this folder to a GitHub repo. In Railway: **New Project > Deploy from GitHub repo** (it detects the `Dockerfile` and `railway.json`).
 2. **+ New > Database > PostgreSQL**. In the app service, add variable `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (reference variable). `railway.json` runs the migrations before each deploy (`preDeployCommand`); if tables are missing after a deploy, run `uv run --no-dev python -m app.migrate` once from the service shell.
 3. Add a **Volume** to the app service, mount path `/data` (keeps mock Blob files across deploys).
-4. Variables to set: `IDENTITY_JWT_SECRET` (any random value of 32+ characters; keep it private, it signs every token), `MOCK_SCAN_DELAY_SECONDS=8`, `SCAN_WAIT_SECONDS=60`.
+4. Variables to set: `IDENTITY_JWT_SECRET` (any random value of 32+ characters; keep it private, it signs every token), `MOCK_SCAN_DELAY_SECONDS=8`, `SCAN_WAIT_SECONDS=60` (shorter than the default so the stuck demo is quick).
 5. **Settings > Networking > Generate Domain**. Open `https://<domain>/docs` to try the API; in Insomnia set `base_url` to the same domain.
 
 Tokens come from `python -m app.issue_token` with the same secret. Share a demo token only with people who should use the demo.

@@ -58,7 +58,8 @@ MAX_VERIFY_REFS = int(os.getenv("MAX_VERIFY_REFS", "100"))  # Q12, configurable
 
 # Mock Defender timing (real values come from the Defender spike, Q5)
 MOCK_SCAN_DELAY_SECONDS = float(os.getenv("MOCK_SCAN_DELAY_SECONDS", "8"))
-SCAN_WAIT_SECONDS = float(os.getenv("SCAN_WAIT_SECONDS", "60"))  # design says 10 min; Q5 says shorter
+# How long a file may stay PENDING_SCAN before it is blocked for review. Real verdicts arrived in 0-2 s in the spike.
+SCAN_WAIT_SECONDS = float(os.getenv("SCAN_WAIT_SECONDS", "120"))
 UPLOAD_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TIMEOUT_SECONDS", "3600"))  # US-05: 1 hour, then reconcile cleans up
 # After this long an unfinished upload counts as dead and a retry with the same key restarts it (10 minutes).
 UPLOAD_TRANSFER_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TRANSFER_TIMEOUT_SECONDS", "600"))

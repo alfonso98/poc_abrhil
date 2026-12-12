@@ -200,15 +200,16 @@ def test_the_scan_verdict_is_read_from_the_index_tag(azurite_backend: Backend) -
     b = azurite_backend
     path, _ = _write(b, b"scan me")
     reader = AzureScanReader(b.store)  # type: ignore[arg-type]
-    assert reader.get_scan_tag(path) is None  # no verdict yet
+    assert reader.get_scan_result(path) is None  # no verdict yet
     assert b.privileged is not None
     # What Defender does after scanning (the test plays Defender with a privileged client)
     blob = b.privileged.get_blob_client(b.container, path)
     blob.set_blob_tags(
         {"Malware Scanning scan result": "No threats found", "Malware Scanning scan time UTC": "2026-12-06 23:56:29Z"}
     )
-    assert reader.get_scan_tag(path) == "No threats found"
-    assert reader.get_scan_tag(f"acme/{uuid.uuid4()}") is None  # missing blob
+    result = reader.get_scan_result(path)
+    assert result is not None and result.verdict == "CLEAN" and result.scanned_at is not None
+    assert reader.get_scan_result(f"acme/{uuid.uuid4()}") is None  # missing blob
 
 
 def test_setting_tags_does_not_change_the_etag(azurite_backend: Backend) -> None:

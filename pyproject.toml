@@ -9,6 +9,7 @@ dependencies = [
   "sqlalchemy>=2.0",
   "python-multipart>=0.0.9",
   "psycopg[binary]>=3.2",
+  "alembic>=1.20.1",
 ]
 
 [dependency-groups]
@@ -54,7 +55,8 @@ include_external_packages = true
 name = "Layers: api and adapters never import each other; both sit above the domain"
 type = "layers"
 layers = [
-  "app.main | app.reconcile",
+  "app.__main__",
+  "app.main | app.reconcile | app.migrate",
   "app.api | app.adapters",
   "app.db | app.wiring",
   "app.domain",
@@ -70,5 +72,5 @@ forbidden_modules = ["fastapi", "starlette", "uvicorn"]
 [[tool.importlinter.contracts]]
 name = "Production code never imports fake adapters directly (wiring loads them by name, dev only)"
 type = "forbidden"
-source_modules = ["app.main", "app.reconcile", "app.api", "app.db", "app.wiring", "app.domain", "app.config"]
+source_modules = ["app.__main__", "app.main", "app.reconcile", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config"]
 forbidden_modules = ["app.adapters.fakes"]

@@ -10,6 +10,8 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 # Decision Q13: the production image is built WITHOUT the fake adapters:
 #   docker build --build-arg INCLUDE_FAKES=false .
@@ -17,10 +19,10 @@ COPY app ./app
 ARG INCLUDE_FAKES=true
 RUN if [ "$INCLUDE_FAKES" = "false" ]; then rm -rf app/adapters/fakes; fi
 
-# Fake blob files and the SQLite fallback live here. On Railway, mount a Volume at /data.
+# Fake blob files live here. On Railway, mount a Volume at /data.
 ENV BLOB_ROOT=/data/blobs
 RUN mkdir -p /data
 
 EXPOSE 8000
-# Railway injects $PORT
-CMD ["sh", "-c", "exec uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# One image, three modes chosen with APP_MODE: api (default), reconcile, migrate. Railway injects $PORT.
+CMD ["uv", "run", "--no-dev", "python", "-m", "app"]

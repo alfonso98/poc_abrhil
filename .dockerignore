@@ -1,9 +1,15 @@
 .venv
+.git
+.github
 data
 __pycache__
 *.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.import_linter_cache
 insomnia
 samples
-smoke_test.py
+tests
 README.md
-.git
+docker-compose.yml

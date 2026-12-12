@@ -1,16 +1,18 @@
 """Business rules: access, state machine, status sync, audit."""
+
 import zipfile
-from datetime import timedelta, timezone
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
+from typing import Any, BinaryIO
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import config
-from .auth import Identity
-from .blob import store
+from app import config
+
 from .errors import ApiError
+from .identity import Identity
 from .models import AuditLog, DeletionState, FileRecord, FileState, utcnow
+from .ports import Ports
 
 USABLE_REASON = {
     FileState.CLEAN: "OK",
@@ -22,15 +24,32 @@ USABLE_REASON = {
 }
 
 
-def _aware(dt):
+def _aware(dt: datetime) -> datetime:
     """SQLite returns naive datetimes; PostgreSQL returns aware ones. Treat naive as UTC."""
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
-def audit(db: Session, ident: Identity | None, tenant_id: str, file_id: str | None, action: str,
-          result: str = "ok", detail: str | None = None, correlation_id: str | None = None) -> None:
-    db.add(AuditLog(tenant_id=tenant_id, file_id=file_id, actor_id=ident.user_id if ident else "system",
-                    action=action, result=result, detail=detail, correlation_id=correlation_id))
+def audit(
+    db: Session,
+    ident: Identity | None,
+    tenant_id: str,
+    file_id: str | None,
+    action: str,
+    result: str = "ok",
+    detail: str | None = None,
+    correlation_id: str | None = None,
+) -> None:
+    db.add(
+        AuditLog(
+            tenant_id=tenant_id,
+            file_id=file_id,
+            actor_id=ident.user_id if ident else "system",
+            action=action,
+            result=result,
+            detail=detail,
+            correlation_id=correlation_id,
+        )
+    )
 
 
 def can_access(ident: Identity, f: FileRecord) -> bool:
@@ -54,67 +73,88 @@ def is_usable(f: FileRecord) -> bool:
     return f.state == FileState.CLEAN.value
 
 
-def has_encrypted_archive(path: Path, ext: str) -> bool:
-    """POC: zip only (encryption flag in the headers). 7z and rar come with the phase 3 sizing."""
+def has_encrypted_archive(src: BinaryIO, ext: str) -> bool:
+    """POC: zip only (encryption flag in the headers). Story 09 reworks archive checks."""
     if ext != ".zip":
         return False
     try:
-        with zipfile.ZipFile(path) as z:
+        with zipfile.ZipFile(src) as z:
             return any(i.flag_bits & 0x1 for i in z.infolist())
     except zipfile.BadZipFile:
         return False
 
 
-def _transition(db: Session, f: FileRecord, new_state: FileState, reason: str, scan_result: str | None,
-                correlation_id: str | None, delete: bool = False) -> bool:
+def _transition(
+    db: Session,
+    f: FileRecord,
+    new_state: FileState,
+    reason: str,
+    scan_result: str | None,
+    correlation_id: str | None,
+    delete: bool = False,
+) -> bool:
     """Conditional update on revision: if another replica changed the row, do nothing (US-10, plan phase 4)."""
-    values = dict(state=new_state.value, state_reason=reason, scan_result=scan_result,
-                  revision=f.revision + 1, updated_at=utcnow())
+    values: dict[str, Any] = {
+        "state": new_state.value,
+        "state_reason": reason,
+        "scan_result": scan_result,
+        "revision": f.revision + 1,
+        "updated_at": utcnow(),
+    }
     if new_state in (FileState.CLEAN, FileState.MALICIOUS):
         values["scanned_at"] = utcnow()
     if delete:
         values["deletion_state"] = DeletionState.PENDING.value
-    res = db.execute(update(FileRecord).where(
-        FileRecord.id == f.id, FileRecord.tenant_id == f.tenant_id, FileRecord.revision == f.revision,
-    ).values(**values))
+    res: Any = db.execute(
+        update(FileRecord)
+        .where(FileRecord.id == f.id, FileRecord.tenant_id == f.tenant_id, FileRecord.revision == f.revision)
+        .values(**values)
+    )
     if res.rowcount == 0:
         db.rollback()
         db.refresh(f)
         return False
-    audit(db, None, f.tenant_id, f.id, "STATE_CHANGE", detail=f"{f.state}->{new_state.value} ({reason})",
-          correlation_id=correlation_id)
+    audit(
+        db,
+        None,
+        f.tenant_id,
+        f.id,
+        "STATE_CHANGE",
+        detail=f"{f.state}->{new_state.value} ({reason})",
+        correlation_id=correlation_id,
+    )
     db.commit()
     db.refresh(f)
     return True
 
 
-def sync_status(db: Session, f: FileRecord, correlation_id: str | None = None) -> FileRecord:
+def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> FileRecord:
     """Status sync (plan: 'Scan and status flow'). Called by status, verify and the reconcile job."""
     if f.state not in (FileState.PENDING_SCAN.value, FileState.SCAN_REVIEW_REQUIRED.value):
         return f
 
-    props = store.get_properties(f.blob_path)
+    props = ports.storage.get_properties(f.blob_path)
     if props is None or props.etag != f.etag:
         # content missing or changed since upload: block, log incident
         audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", "ETAG_MISMATCH", correlation_id)
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "CONTENT_MISMATCH", None, correlation_id)
         return f
 
-    tag = store.get_scan_tag(f.blob_path)
+    tag = ports.scan.get_scan_tag(f.blob_path)
     if tag == "No threats found":
         _transition(db, f, FileState.CLEAN, "OK", tag, correlation_id)
     elif tag == "Malicious":
         if _transition(db, f, FileState.MALICIOUS, "FILE_REJECTED", tag, correlation_id, delete=True):
-            delete_content(db, f, correlation_id)
+            delete_content(db, f, ports, correlation_id)
     elif f.state == FileState.PENDING_SCAN.value and f.scan_deadline_at and utcnow() > _aware(f.scan_deadline_at):
         # wait expired: blocked, never deleted automatically, a late result can still resolve it (VA-12)
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "SCAN_TIMEOUT", tag, correlation_id)
     return f
 
 
-def delete_content(db: Session, f: FileRecord, correlation_id: str | None = None) -> None:
+def delete_content(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> None:
     try:
-        store.delete(f.blob_path)
+        ports.storage.delete(f.blob_path)
         f.deletion_state = DeletionState.DONE.value
         audit(db, None, f.tenant_id, f.id, "CONTENT_DELETED", correlation_id=correlation_id)
     except OSError as e:
@@ -123,24 +163,34 @@ def delete_content(db: Session, f: FileRecord, correlation_id: str | None = None
     db.commit()
 
 
-def reconcile(db: Session, batch: int = 100) -> dict:
+def reconcile(db: Session, ports: Ports, batch: int = 100) -> dict[str, int]:
     """What the CronJob does every 5 minutes (US-11). Same sync routine as the status call."""
     synced = failed_uploads = deletes = 0
-    pending = db.scalars(select(FileRecord).where(FileRecord.state == FileState.PENDING_SCAN.value)
-                         .order_by(FileRecord.created_at).limit(batch)).all()
+    pending = db.scalars(
+        select(FileRecord)
+        .where(FileRecord.state == FileState.PENDING_SCAN.value)
+        .order_by(FileRecord.created_at)
+        .limit(batch)
+    ).all()
     for f in pending:
-        sync_status(db, f)
+        sync_status(db, f, ports)
         synced += 1
     cutoff = utcnow() - timedelta(seconds=config.UPLOAD_TIMEOUT_SECONDS)
-    stale = db.scalars(select(FileRecord).where(FileRecord.state == FileState.UPLOADING.value,
-                                                FileRecord.created_at < cutoff).limit(batch)).all()
+    stale = db.scalars(
+        select(FileRecord)
+        .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.created_at < cutoff)
+        .limit(batch)
+    ).all()
     for f in stale:
         if _transition(db, f, FileState.UPLOAD_FAILED, "UPLOAD_TIMEOUT", None, None, delete=True):
-            delete_content(db, f)
+            delete_content(db, f, ports)
             failed_uploads += 1
-    to_delete = db.scalars(select(FileRecord).where(
-        FileRecord.deletion_state.in_([DeletionState.PENDING.value, DeletionState.FAILED.value])).limit(batch)).all()
+    to_delete = db.scalars(
+        select(FileRecord)
+        .where(FileRecord.deletion_state.in_([DeletionState.PENDING.value, DeletionState.FAILED.value]))
+        .limit(batch)
+    ).all()
     for f in to_delete:
-        delete_content(db, f)
+        delete_content(db, f, ports)
         deletes += 1
     return {"synced": synced, "uploads_failed": failed_uploads, "deletes_retried": deletes}

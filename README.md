@@ -1,7 +1,48 @@
-# Abrhil File Service - POC
+# Abrhil File Service
 
-First runnable version of the File API. **Mocked:** Knox auth (`app/auth.py`) and Blob Storage + Defender (`app/blob.py`, local disk).
+Upload once, scan with Defender for Storage, use a file only when it is clean.
+
+**Faked for now** (in `app/adapters/fakes/`, never shipped to production): Knox auth, Blob Storage and Defender.
 **Real:** API contract, state machine, DB model, idempotency, limits, tenant isolation, role access, ETag check, audit log.
+
+## Code layout
+
+```
+app/
+  api/        HTTP only: routes, dependencies, error handler
+  domain/     rules and models: state machine, access, audit; ports (interfaces) for the outside world
+  adapters/
+    fakes/    fake identity, storage and scan adapters (local and tests only)
+  config.py   settings from environment variables
+  db.py       engine and sessions
+  wiring.py   builds the adapters at startup (composition root)
+  main.py     the FastAPI app
+  reconcile.py  the CronJob entry point
+tests/        pytest suite (ported from the POC smoke test)
+```
+
+Real adapters (Knox identity, Azure Blob, Defender results) arrive with backlog stories 05, 07 and 10 and implement the ports in `app/domain/ports.py`.
+
+## Quality gates
+
+Python 3.14 (see `.python-version`), dependencies locked with uv. CI runs these on every push and pull request:
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check .
+uv run mypy                # strict
+uv run lint-imports        # layer rules, see [tool.importlinter] in pyproject.toml
+uv run pytest
+```
+
+Layer rules: `api` and `adapters` never import each other, both sit above `domain`, `domain` has no web framework imports, and no production module imports `app.adapters.fakes` directly.
+
+## Fake adapters never run in production (decision Q13)
+
+- `ENVIRONMENT=production` with any adapter set to `fake` makes the service refuse to start.
+- The production image is built without the fakes: `docker build --build-arg INCLUDE_FAKES=false .` (CI checks this).
+- The default build keeps them, which is what the Railway demo and `docker compose` use. Do not set `ENVIRONMENT=production` on the demo.
+- Adapters are chosen with `IDENTITY_ADAPTER`, `STORAGE_ADAPTER` and `SCAN_ADAPTER` (`fake` or `azure`; `azure` is not implemented yet).
 
 ## Run
 
@@ -10,11 +51,18 @@ uv sync
 uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/docs
 ```
 
+Or with PostgreSQL and the fake adapters in containers:
+
+```bash
+docker compose up --build                 # API on http://localhost:8000/docs
+docker compose run --rm reconcile         # one reconcile pass
+```
+
 SQLite by default (`./data`). For PostgreSQL (uses the `file_service` schema):
 `DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/files uv run uvicorn app.main:app`
 
 Useful settings: `MOCK_SCAN_DELAY_SECONDS` (default 8), `SCAN_WAIT_SECONDS` (default 60), `ROLES_CAN_OPEN_OTHERS` (default `approver,manager`).
-Reconcile job (CronJob equivalent): `uv run python -m app.reconcile`. Smoke test: `uv run python smoke_test.py` (start the server with `MOCK_SCAN_DELAY_SECONDS=2 SCAN_WAIT_SECONDS=6`).
+Reconcile job (CronJob equivalent): `uv run python -m app.reconcile`. Tests: `uv run pytest` (they use a temporary database and fast fake scans; no server needed).
 
 ## Insomnia
 
@@ -39,14 +87,14 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 6. **Ana** - *3. Upload eicar.com*, poll: `MALICIOUS`, content deleted. *4. stuck.txt*: after 60 s `SCAN_REVIEW_REQUIRED`.
 7. **Dani** - *8. Audit trail* shows who did what, with correlation ids and no file names.
 
-## Data model (`app/models.py`)
+## Data model (`app/domain/models.py`)
 
 - `files`: id, tenant_id, uploader_id, idempotency_key (unique with tenant+uploader), purpose, module, original_name (never used as a path), blob_path `{tenant}/{file_id}`, size, sha256, etag, state, state_reason, scan_result, scan_deadline_at, deletion_state, revision (optimistic lock), timestamps.
 - `audit_log`: append-only; tenant, file_id (no FK, audit outlives content), actor, action, result, detail, correlation_id.
 
 ## Not in the POC (per the plan)
 
-Real Knox and Azure adapters, Alembic, 7z/rar encrypted-archive check (zip only), ingress limits, metrics, the role list for Presupuestos (placeholder in config), second safeguard for the scan bypass (the mock adapter is the bypass here).
+Real Knox and Azure adapters (stories 05, 07, 10), Alembic (story 03), 7z/rar encrypted-archive check (zip only), ingress limits, metrics, the role list for Presupuestos (placeholder in config), second safeguard for the scan bypass (the fake adapters are the bypass here; see the production guard above).
 
 ## Deploy on Railway
 

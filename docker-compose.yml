@@ -1,0 +1,51 @@
+# Local environment: PostgreSQL + the API with fake Knox, Blob and Defender adapters.
+# Two synthetic companies (acme, globex) come with the fake identity adapter; see README for tokens.
+#   docker compose up --build            # API on http://localhost:8000/docs
+#   docker compose run --rm reconcile    # one reconcile pass (what the CronJob will run)
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: files
+      POSTGRES_PASSWORD: files
+      POSTGRES_DB: files
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U files -d files"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment: &app-env
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql+psycopg://files:files@db:5432/files
+      BLOB_ROOT: /data/blobs
+      MOCK_SCAN_DELAY_SECONDS: "8"
+      SCAN_WAIT_SECONDS: "60"
+    ports:
+      - "8000:8000"
+    volumes:
+      - blobs:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  reconcile:
+    build: .
+    profiles: ["tools"]
+    command: ["uv", "run", "--no-dev", "python", "-m", "app.reconcile"]
+    environment: *app-env
+    volumes:
+      - blobs:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  blobs:

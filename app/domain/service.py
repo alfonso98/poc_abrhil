@@ -49,10 +49,14 @@ def audit(
 
 
 def can_access(ident: Identity, f: FileRecord) -> bool:
-    """US-17: uploader always; others only if a Knox role grants it. Tenant is always enforced."""
-    if f.tenant_id != ident.tenant_id:
+    """The tenant is always enforced. The file's owner can open it; an admin can open every file of the tenant.
+
+    Approvers see only what a grant allows. Grants arrive with story 11, so until then an approver sees nothing
+    of other people's files (closed by default).
+    """
+    if f.tenant_id != ident.tenant_id or f.tenant_id not in ident.allowed_tenants:
         return False
-    return f.uploader_id == ident.user_id or bool(ident.roles & config.ROLES_CAN_OPEN_OTHERS)
+    return f.uploader_id == ident.user_id or ident.role == "admin"
 
 
 def load_file(db: Session, ident: Identity, file_id: str, correlation_id: str | None = None) -> FileRecord:

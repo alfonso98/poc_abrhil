@@ -46,11 +46,11 @@ def test_invalid_uploads_are_rejected_with_stable_codes(client: TestClient) -> N
 
 def test_access_control_between_users_and_companies(client: TestClient) -> None:
     fid = upload(client, ANA, "budget.pdf", b"hello budget").json()["file_id"]
-    assert client.get(f"{BASE}/{fid}/status", headers=BETO).status_code == 200  # approver role
+    assert client.get(f"{BASE}/{fid}/status", headers=DANI).status_code == 200  # admin of the tenant
+    assert client.get(f"{BASE}/{fid}/status", headers=BETO).status_code == 404  # approver: no grant yet (story 11)
     mismatch = client.get(f"{BASE}/{fid}/status", headers={**CARLA, "x-tenant-id": "acme"})
     assert mismatch.status_code == 403
     assert client.get(f"{BASE}/{fid}/status", headers=CARLA).status_code == 404  # other company
-    assert client.get(f"{BASE}/{fid}/status", headers=DANI).status_code == 404  # auditor cannot open files
     bad = client.get(f"{BASE}/{fid}/status", headers={"Authorization": "Bearer nope", "x-tenant-id": "acme"})
     assert bad.status_code == 401
     missing = client.get(f"{BASE}/{fid}/status", headers={"x-tenant-id": "acme"})
@@ -65,7 +65,7 @@ def test_scan_verdicts_download_and_verify(client: TestClient) -> None:
     e = wait_for_state(client, ANA, eicar_id, "MALICIOUS")
     assert e["state"] == "MALICIOUS" and not e["usable"]
 
-    d = client.get(f"{BASE}/{clean_id}/download", headers=BETO)
+    d = client.get(f"{BASE}/{clean_id}/download", headers=DANI)
     assert d.status_code == 200 and d.content == b"hello budget"
 
     v = client.post(f"{BASE}/verify", headers=ANA, json={"file_ids": [clean_id, eicar_id]}).json()
@@ -88,7 +88,7 @@ def test_no_verdict_past_the_wait_needs_review(client: TestClient) -> None:
     assert s["state"] == "SCAN_REVIEW_REQUIRED" and not s["usable"]
 
 
-def test_audit_trail_is_for_auditors_only(client: TestClient) -> None:
+def test_audit_trail_is_for_admins_only(client: TestClient) -> None:
     fid = upload(client, ANA, "budget.pdf", b"hello budget").json()["file_id"]
     wait_for_state(client, ANA, fid, "CLEAN")
     assert client.get(f"{BASE}/{fid}/download", headers=ANA).status_code == 200

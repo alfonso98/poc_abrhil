@@ -23,6 +23,7 @@ if not (make_url(TEST_DATABASE_URL).database or "").endswith("_test"):
 os.environ.update(
     {
         "ENVIRONMENT": "test",
+        "IDENTITY_JWT_SECRET": "dev-tests-only-secret-0123456789abcdef",
         "DATABASE_URL": TEST_DATABASE_URL,
         "MIGRATION_DATABASE_URL": TEST_DATABASE_URL,
         "BLOB_ROOT": f"{_TMP}/blobs",

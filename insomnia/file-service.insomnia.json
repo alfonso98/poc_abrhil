@@ -19,7 +19,7 @@
       "data": {
         "base_url": "https://pocabrhil-production.up.railway.app",
         "file_id": "PASTE_FILE_ID_HERE",
-        "token": "token-ana",
+        "token": "PASTE_TOKEN_HERE",
         "tenant": "acme"
       },
       "sortKey": 0
@@ -35,9 +35,9 @@
       "_id": "env_u0",
       "_type": "environment",
       "parentId": "env_base",
-      "name": "Ana (acme, uploader)",
+      "name": "Ana (acme, user)",
       "data": {
-        "token": "token-ana",
+        "token": "PASTE_TOKEN_HERE",
         "tenant": "acme"
       },
       "sortKey": 1
@@ -48,7 +48,7 @@
       "parentId": "env_base",
       "name": "Beto (acme, approver)",
       "data": {
-        "token": "token-beto",
+        "token": "PASTE_TOKEN_HERE",
         "tenant": "acme"
       },
       "sortKey": 2
@@ -57,9 +57,9 @@
       "_id": "env_u2",
       "_type": "environment",
       "parentId": "env_base",
-      "name": "Dani (acme, auditor)",
+      "name": "Dani (acme, admin)",
       "data": {
-        "token": "token-dani",
+        "token": "PASTE_TOKEN_HERE",
         "tenant": "acme"
       },
       "sortKey": 3
@@ -68,9 +68,9 @@
       "_id": "env_u3",
       "_type": "environment",
       "parentId": "env_base",
-      "name": "Carla (globex, uploader)",
+      "name": "Carla (globex, user)",
       "data": {
-        "token": "token-carla",
+        "token": "PASTE_TOKEN_HERE",
         "tenant": "globex"
       },
       "sortKey": 4
@@ -79,9 +79,9 @@
       "_id": "env_u4",
       "_type": "environment",
       "parentId": "env_base",
-      "name": "Expired token",
+      "name": "Expired or invalid token",
       "data": {
-        "token": "token-expired",
+        "token": "not-a-valid-token",
         "tenant": "acme"
       },
       "sortKey": 5
@@ -319,7 +319,7 @@
       "_id": "req_8",
       "_type": "request",
       "parentId": "fld_files",
-      "name": "8. Audit trail (auditor only)",
+      "name": "8. Audit trail (admin only, POC)",
       "method": "GET",
       "url": "{{ _.base_url }}/api/v1/files/{{ _.file_id }}/audit",
       "headers": [

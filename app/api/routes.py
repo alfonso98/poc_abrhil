@@ -269,7 +269,7 @@ def file_audit(
     file_id: str, ident: Identity = Depends(current_identity), db: Session = Depends(get_db)
 ) -> list[dict[str, object]]:
     """Auditor view (US-19). Not in the plan's endpoint list; handy for the demo."""
-    if not (ident.roles & config.ROLES_CAN_READ_AUDIT):
+    if ident.role != "admin":
         raise ApiError("FORBIDDEN")
     rows = db.scalars(
         select(AuditLog).where(AuditLog.tenant_id == ident.tenant_id, AuditLog.file_id == file_id).order_by(AuditLog.id)

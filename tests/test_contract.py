@@ -117,9 +117,13 @@ def test_auth_and_lookup_errors_have_the_one_shape(client: TestClient) -> None:
     bad = {"Authorization": "Bearer nope", "x-tenant-id": "acme"}
     _expect(client.get(f"{BASE}/x/status", headers=bad), 401, "AUTH_INVALID_TOKEN", "get", sp)
     _expect(
-        client.get(f"{BASE}/x/status", headers={"Authorization": "Bearer token-ana"}), 400, "TENANT_MISSING", "get", sp
+        client.get(f"{BASE}/x/status", headers={"Authorization": ANA["Authorization"]}),
+        400,
+        "TENANT_MISSING",
+        "get",
+        sp,
     )
-    wrong_tenant = {"Authorization": "Bearer token-ana", "x-tenant-id": "globex"}
+    wrong_tenant = {**ANA, "x-tenant-id": "globex"}
     _expect(client.get(f"{BASE}/x/status", headers=wrong_tenant), 403, "TENANT_MISMATCH", "get", sp)
     _expect(client.get(f"{BASE}/{uuid.uuid4()}/status", headers=ANA), 404, "FILE_NOT_FOUND", "get", sp)
     _expect(

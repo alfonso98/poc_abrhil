@@ -51,7 +51,7 @@ jobs:
         run: docker run --rm file-service:prod sh -c '! test -e app/adapters/fakes'
       - name: Refuses to start in production with fake adapters
         run: |
-          if docker run --rm -e ENVIRONMENT=production file-service:prod \
-              uv run --no-dev python -c "from app.wiring import build_ports; build_ports()"; then
-            echo "expected a startup refusal"; exit 1
-          fi
+          out=$(docker run --rm -e ENVIRONMENT=production -e IDENTITY_JWT_SECRET=ci-not-a-real-secret-0123456789abcdef file-service:prod \
+              uv run --no-dev python -c "from app.wiring import build_ports; build_ports()" 2>&1) && {
+            echo "expected a startup refusal"; exit 1; }
+          echo "$out" | grep -q "Refusing to start in production with fake adapters" || { echo "$out"; echo "refused for the wrong reason"; exit 1; }

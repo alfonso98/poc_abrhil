@@ -56,12 +56,10 @@ MOCK_SCAN_DELAY_SECONDS = float(os.getenv("MOCK_SCAN_DELAY_SECONDS", "8"))
 SCAN_WAIT_SECONDS = float(os.getenv("SCAN_WAIT_SECONDS", "60"))  # design says 10 min; Q5 says shorter
 UPLOAD_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TIMEOUT_SECONDS", "3600"))  # US-05: 1 hour
 
-# Roles allowed to open another user's file. OPEN QUESTION (Q2, Q3): placeholder list.
-ROLES_CAN_OPEN_OTHERS = set(os.getenv("ROLES_CAN_OPEN_OTHERS", "approver,manager").split(","))
-ROLES_CAN_READ_AUDIT = {"auditor"}
 
 # Environment and adapters. The fakes exist only for local and test runs (decision Q13).
 ENVIRONMENT = os.getenv("ENVIRONMENT", "local")  # local | test | production
-IDENTITY_ADAPTER = os.getenv("IDENTITY_ADAPTER", "fake")
+IDENTITY_ADAPTER = os.getenv("IDENTITY_ADAPTER", "jwt")  # jwt (simplified, story 05) | knox (not built yet)
+IDENTITY_JWT_SECRET = os.getenv("IDENTITY_JWT_SECRET")  # from the secret store; at least 32 bytes
 STORAGE_ADAPTER = os.getenv("STORAGE_ADAPTER", "fake")
 SCAN_ADAPTER = os.getenv("SCAN_ADAPTER", "fake")

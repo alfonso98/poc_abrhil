@@ -1,22 +1,13 @@
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from .config import DATABASE_URL, DB_SCHEMA, IS_POSTGRES
-from .domain.models import Base
+from .config import DATABASE_URL
 
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=_connect_args)
+# The schema is created and changed only by the migrate job (`python -m app.migrate`), never at startup.
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
-
-
-def init_db() -> None:
-    """POC only. The plan uses Alembic as a separate `migrate` job."""
-    if IS_POSTGRES and DB_SCHEMA:
-        with engine.begin() as conn:
-            conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{DB_SCHEMA}"'))
-    Base.metadata.create_all(engine)
 
 
 def get_db() -> Iterator[Session]:

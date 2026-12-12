@@ -5,16 +5,23 @@ from pathlib import Path
 
 MB = 1024 * 1024
 
-# SQLite by default so the demo runs with zero setup.
-# For PostgreSQL: DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/files
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./data/file_service.db")
-# Railway (and most hosts) give "postgresql://" or "postgres://"; SQLAlchemy needs the psycopg driver name.
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://") :]
-if DATABASE_URL.startswith("postgresql://"):
-    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://") :]
-IS_POSTGRES = DATABASE_URL.startswith("postgresql")
-DB_SCHEMA = "file_service" if IS_POSTGRES else None  # plan: `file_service` schema
+
+def _psycopg_url(url: str) -> str:
+    """Railway (and most hosts) give "postgresql://" or "postgres://"; SQLAlchemy needs the psycopg driver name."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
+# PostgreSQL only. The service uses its own `file_service` schema.
+DATABASE_URL = _psycopg_url(os.getenv("DATABASE_URL", "postgresql+psycopg://files:files@localhost:5432/files"))
+# Migrations may run with a more privileged role than the API (story 03). Falls back to DATABASE_URL.
+MIGRATION_DATABASE_URL = _psycopg_url(os.getenv("MIGRATION_DATABASE_URL", DATABASE_URL))
+# Optional: after migrating, grant this role only what the API needs (no UPDATE or DELETE on audit_log).
+APP_DB_ROLE = os.getenv("APP_DB_ROLE")
+DB_SCHEMA = "file_service"
 
 BLOB_ROOT = Path(os.getenv("BLOB_ROOT", "./data/blobs"))
 

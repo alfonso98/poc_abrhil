@@ -46,20 +46,37 @@ Layer rules: `api` and `adapters` never import each other, both sit above `domai
 
 ## Run
 
-```bash
-uv sync
-uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/docs
-```
-
-Or with PostgreSQL and the fake adapters in containers:
+Everything in containers (PostgreSQL, migrations, the API with fake adapters):
 
 ```bash
-docker compose up --build                 # API on http://localhost:8000/docs
+docker compose up --build                 # migrates, then the API on http://localhost:8000/docs
 docker compose run --rm reconcile         # one reconcile pass
 ```
 
-SQLite by default (`./data`). For PostgreSQL (uses the `file_service` schema):
-`DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/files uv run uvicorn app.main:app`
+Or on your machine, with only the database in a container:
+
+```bash
+docker compose up -d db                   # PostgreSQL on localhost:5432 (databases: files, files_test)
+uv sync
+uv run python -m app.migrate              # create or update the schema (the API never does this itself)
+uv run uvicorn app.main:app --reload      # http://127.0.0.1:8000/docs
+uv run pytest                             # needs the database above; uses files_test
+```
+
+## Database
+
+PostgreSQL only, in its own `file_service` schema (tables `files`, `audit_log`, `file_grants`). The schema is changed
+only by migrations in `migrations/` (Alembic); the API never creates or alters tables. The same image runs in three
+modes chosen with `APP_MODE`: `api` (default), `reconcile` and `migrate`.
+
+| Setting | Meaning |
+| --- | --- |
+| `DATABASE_URL` | What the API and reconcile job connect with. Default: local compose database. |
+| `MIGRATION_DATABASE_URL` | Optional. A role allowed to change the schema, for the migrate job. Falls back to `DATABASE_URL`. |
+| `APP_DB_ROLE` | Optional. After migrating, grant this existing role only what the API needs: read, insert and update on `files` and `file_grants`, and read and insert (no update, delete or truncate) on `audit_log`. Infra creates the role. |
+
+Adding a change: edit the models, run `uv run alembic revision --autogenerate -m "what changed" --rev-id 0002`, review the
+file, and commit both. A test fails if the models and migrations disagree.
 
 Useful settings: `MOCK_SCAN_DELAY_SECONDS` (default 8), `SCAN_WAIT_SECONDS` (default 60), `ROLES_CAN_OPEN_OTHERS` (default `approver,manager`).
 Reconcile job (CronJob equivalent): `uv run python -m app.reconcile`. Tests: `uv run pytest` (they use a temporary database and fast fake scans; no server needed).
@@ -94,12 +111,12 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 
 ## Not in the POC (per the plan)
 
-Real Knox and Azure adapters (stories 05, 07, 10), Alembic (story 03), 7z/rar encrypted-archive check (zip only), ingress limits, metrics, the role list for Presupuestos (placeholder in config), second safeguard for the scan bypass (the fake adapters are the bypass here; see the production guard above).
+Real Knox and Azure adapters (stories 05, 07, 10), 7z/rar encrypted-archive check (zip only), ingress limits, metrics, the role list for Presupuestos (placeholder in config), second safeguard for the scan bypass (the fake adapters are the bypass here; see the production guard above).
 
 ## Deploy on Railway
 
 1. Push this folder to a GitHub repo. In Railway: **New Project > Deploy from GitHub repo** (it detects the `Dockerfile` and `railway.json`).
-2. **+ New > Database > PostgreSQL**. In the app service, add variable `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (reference variable).
+2. **+ New > Database > PostgreSQL**. In the app service, add variable `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (reference variable). `railway.json` runs the migrations before each deploy (`preDeployCommand`); if tables are missing after a deploy, run `uv run --no-dev python -m app.migrate` once from the service shell.
 3. Add a **Volume** to the app service, mount path `/data` (keeps mock Blob files across deploys).
 4. Variables to set: `MOCK_SCAN_DELAY_SECONDS=8`, `SCAN_WAIT_SECONDS=60`.
 5. **Settings > Networking > Generate Domain**. Open `https://<domain>/docs` to try the API; in Insomnia set `base_url` to the same domain.

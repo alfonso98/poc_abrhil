@@ -1,11 +1,15 @@
-"""Reconcile mode (what the CronJob will run): `uv run python -m app.reconcile`"""
+"""Reconcile mode (APP_MODE=reconcile, what the CronJob runs): `uv run python -m app.reconcile`"""
 
-from .db import SessionLocal, init_db
+from .db import SessionLocal
 from .domain.service import reconcile
 from .wiring import build_ports
 
-if __name__ == "__main__":
+
+def main() -> None:
     ports = build_ports()
-    init_db()
     with SessionLocal() as db:
         print(reconcile(db, ports))
+
+
+if __name__ == "__main__":
+    main()

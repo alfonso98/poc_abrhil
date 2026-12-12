@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from .api import errors
+from .api.body_limit import BodyLimitMiddleware
 from .api.openapi import build_openapi
 from .api.routes import router
 from .wiring import build_ports
@@ -22,6 +23,7 @@ app = FastAPI(
     description="Local and test runs use fake Knox, Blob and Defender adapters. See README for demo tokens.",
 )
 errors.install(app)
+app.add_middleware(BodyLimitMiddleware)
 app.include_router(router)
 app.openapi = lambda: build_openapi(app)  # type: ignore[method-assign]
 

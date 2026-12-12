@@ -15,6 +15,8 @@ Codes never change or get reused after the pilot starts.
 | `FORBIDDEN` | 403 | No tienes permiso para esta operación. | Pide acceso a un administrador. |
 | `IDEMPOTENCY_KEY_MISSING` | 400 | Falta el encabezado Idempotency-Key. | El sistema que llama debe enviar una clave única por archivo. |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Esa clave ya se usó para otro archivo. | Genera una clave nueva para cada archivo distinto. |
+| `UPLOAD_IN_PROGRESS` | 409 | Ya hay una carga en curso con esa clave. | Espera unos minutos y consulta el estado antes de reintentar. |
+| `PURPOSE_NOT_ALLOWED` | 400 | El propósito '{purpose}' no se puede usar con el módulo '{module}'. | Usa un propósito permitido para ese módulo. |
 | `MODULE_REQUIRED` | 400 | Falta indicar el módulo. | Envía el campo module con uno de los valores permitidos. |
 | `MODULE_UNKNOWN` | 400 | El módulo indicado no existe. Valores permitidos: {modules}. | Usa uno de los módulos permitidos. |
 | `PURPOSE_UNKNOWN` | 400 | El propósito indicado no existe. Valores permitidos: {allowed}. | Usa uno de los propósitos permitidos. |

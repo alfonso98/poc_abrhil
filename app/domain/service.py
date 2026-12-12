@@ -178,7 +178,7 @@ def reconcile(db: Session, ports: Ports, batch: int = 100) -> dict[str, int]:
     cutoff = utcnow() - timedelta(seconds=config.UPLOAD_TIMEOUT_SECONDS)
     stale = db.scalars(
         select(FileRecord)
-        .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.created_at < cutoff)
+        .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.updated_at < cutoff)
         .limit(batch)
     ).all()
     for f in stale:

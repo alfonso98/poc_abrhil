@@ -36,7 +36,7 @@ def test_invalid_uploads_are_rejected_with_stable_codes(client: TestClient) -> N
     bad_ext = upload(client, ANA, "run.exe", b"x")
     assert bad_ext.status_code == 415
     assert bad_ext.json()["error"]["code"] == "EXTENSION_NOT_ALLOWED"
-    big = upload(client, ANA, "big.png", b"0" * (5 * 1024 * 1024 + 1), purpose="onboarding_image")
+    big = upload(client, ANA, "big.png", b"0" * (5 * 1024 * 1024 + 1), purpose="onboarding_image", module="cursos")
     assert big.status_code == 413
     assert big.json()["error"]["code"] == "FILE_TOO_LARGE"
     no_key = client.post(BASE, headers=ANA, files={"file": ("a.txt", b"x")})

@@ -31,6 +31,14 @@ ERRORS: dict[str, ErrorSpec] = {
     "IDEMPOTENCY_KEY_REUSED": ErrorSpec(
         409, "Esa clave ya se usó para otro archivo.", "Genera una clave nueva para cada archivo distinto."
     ),
+    "UPLOAD_IN_PROGRESS": ErrorSpec(
+        409, "Ya hay una carga en curso con esa clave.", "Espera unos minutos y consulta el estado antes de reintentar."
+    ),
+    "PURPOSE_NOT_ALLOWED": ErrorSpec(
+        400,
+        "El propósito '{purpose}' no se puede usar con el módulo '{module}'.",
+        "Usa un propósito permitido para ese módulo.",
+    ),
     "MODULE_REQUIRED": ErrorSpec(
         400, "Falta indicar el módulo.", "Envía el campo module con uno de los valores permitidos."
     ),

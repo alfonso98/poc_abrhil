@@ -159,7 +159,7 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 
 ## Not in the POC (per the plan)
 
-Real Knox (needed before real pilot users) and Azure adapters (stories 07, 10), 7z/rar encrypted-archive check (zip only), ingress limits, metrics, second safeguard for the scan bypass (the fake adapters are the bypass here; see the production guard above).
+Real Knox (needed before real pilot users) and Azure adapters (stories 07, 10), 7z/rar encrypted-archive check (zip only), ingress limits (see `docs/deployment-notes.md`), metrics, second safeguard for the scan bypass (the fake adapters are the bypass here; see the production guard above).
 
 ## Deploy on Railway
 

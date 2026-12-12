@@ -16,36 +16,46 @@ from app.domain.errors import ApiError
 log = logging.getLogger("app.errors")
 
 
-def _body(err: ApiError) -> JSONResponse:
+class BodyTooLarge(StarletteHTTPException):
+    """Raised while the request body is still arriving (see app.api.body_limit). Carries the limit for the message."""
+
+    def __init__(self, limit_mb: int) -> None:
+        super().__init__(status_code=413)
+        self.limit_mb = limit_mb
+
+
+def error_response(err: ApiError) -> JSONResponse:
     return JSONResponse(status_code=err.status, content={"error": {"code": err.code, "message": err.message}})
 
 
 async def api_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApiError)
-    return _body(exc)
+    return error_response(exc)
 
 
 async def validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
     fields = sorted({".".join(str(p) for p in e["loc"][1:]) or str(e["loc"][0]) for e in exc.errors()})
-    return _body(ApiError("VALIDATION_ERROR", fields=", ".join(fields) or "solicitud"))
+    return error_response(ApiError("VALIDATION_ERROR", fields=", ".join(fields) or "solicitud"))
 
 
 async def http_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, StarletteHTTPException)
+    if isinstance(exc, BodyTooLarge):
+        return error_response(ApiError("FILE_TOO_LARGE", limit_mb=exc.limit_mb))
     if exc.status_code == 404:
-        return _body(ApiError("NOT_FOUND"))
+        return error_response(ApiError("NOT_FOUND"))
     if exc.status_code == 405:
-        return _body(ApiError("METHOD_NOT_ALLOWED"))
+        return error_response(ApiError("METHOD_NOT_ALLOWED"))
     if exc.status_code >= 500:
-        return _body(ApiError("INTERNAL_ERROR"))
-    return _body(ApiError("VALIDATION_ERROR", fields="solicitud"))
+        return error_response(ApiError("INTERNAL_ERROR"))
+    return error_response(ApiError("VALIDATION_ERROR", fields="solicitud"))
 
 
 async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
     # Type and route only: the exception text may contain file names or SQL parameters.
     log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
-    return _body(ApiError("INTERNAL_ERROR"))
+    return error_response(ApiError("INTERNAL_ERROR"))
 
 
 def install(app: FastAPI) -> None:

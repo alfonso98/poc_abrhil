@@ -34,6 +34,11 @@ PURPOSE_LIMITS = {
 }
 # Modules that may own a file. Required on upload (story 04): the owner module decides who may read it later.
 MODULES = ("presupuestos", "cursos")
+# Which purposes (and so which size limits) each module may use. Onboarding assets belong to Cursos.
+MODULE_PURPOSES = {
+    "presupuestos": ("general",),
+    "cursos": ("general", "onboarding_image", "onboarding_video"),
+}
 ALLOWED_EXTENSIONS = {
     ".pdf",
     ".png",
@@ -54,7 +59,11 @@ MAX_VERIFY_REFS = int(os.getenv("MAX_VERIFY_REFS", "100"))  # Q12, configurable
 # Mock Defender timing (real values come from the Defender spike, Q5)
 MOCK_SCAN_DELAY_SECONDS = float(os.getenv("MOCK_SCAN_DELAY_SECONDS", "8"))
 SCAN_WAIT_SECONDS = float(os.getenv("SCAN_WAIT_SECONDS", "60"))  # design says 10 min; Q5 says shorter
-UPLOAD_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TIMEOUT_SECONDS", "3600"))  # US-05: 1 hour
+UPLOAD_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TIMEOUT_SECONDS", "3600"))  # US-05: 1 hour, then reconcile cleans up
+# After this long an unfinished upload counts as dead and a retry with the same key restarts it (10 minutes).
+UPLOAD_TRANSFER_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TRANSFER_TIMEOUT_SECONDS", "600"))
+# Largest request body the API accepts on upload: the biggest purpose limit plus room for the multipart framing.
+BODY_OVERHEAD = 1 * MB
 
 
 # Environment and adapters. The fakes exist only for local and test runs (decision Q13).

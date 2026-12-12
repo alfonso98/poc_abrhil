@@ -22,6 +22,21 @@ goes away (or becomes an admin call) with story 11.
 
 `module` is **required**: `presupuestos` or `cursos`. `purpose` defaults to `general` (see the limits in the README).
 
+## Uploading safely, and retrying
+
+Send a new `Idempotency-Key` for every distinct file and reuse it when you retry the same upload.
+
+| You send | You get |
+| --- | --- |
+| Same key, same file name, `purpose`, `module` and same bytes, upload finished | `202` with the same `file_id`. Nothing is transferred or stored again. |
+| Same key, but any of those differ | `409 IDEMPOTENCY_KEY_REUSED` |
+| Same key while the first attempt is still running | `409 UPLOAD_IN_PROGRESS`. Wait and ask for the status. |
+| Same key after the first attempt failed (`UPLOAD_FAILED`) or died without finishing (10 minutes) | `202`, the same `file_id`, the upload starts over. |
+
+Purposes and limits: `general` 50 MB (both modules), `onboarding_image` 5 MB and `onboarding_video` 100 MB (module
+`cursos` only, otherwise `400 PURPOSE_NOT_ALLOWED`). A file over its limit is refused with `413 FILE_TOO_LARGE`, and a
+request body over the largest limit is cut off while it is still arriving.
+
 ## One error shape
 
 ```json

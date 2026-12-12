@@ -287,7 +287,7 @@
                 }
               }
             },
-            "description": "Error codes: IDEMPOTENCY_KEY_MISSING, MODULE_REQUIRED, MODULE_UNKNOWN, PURPOSE_UNKNOWN, TENANT_MISSING, VALIDATION_ERROR"
+            "description": "Error codes: IDEMPOTENCY_KEY_MISSING, MODULE_REQUIRED, MODULE_UNKNOWN, PURPOSE_NOT_ALLOWED, PURPOSE_UNKNOWN, TENANT_MISSING, VALIDATION_ERROR"
           },
           "401": {
             "content": {
@@ -317,7 +317,7 @@
                 }
               }
             },
-            "description": "Error codes: IDEMPOTENCY_KEY_REUSED"
+            "description": "Error codes: IDEMPOTENCY_KEY_REUSED, UPLOAD_IN_PROGRESS"
           },
           "413": {
             "content": {

@@ -98,7 +98,7 @@ def test_every_upload_error_has_the_one_shape_and_is_documented(client: TestClie
     _expect(upload(client, ANA, "a.txt", b"x", module="finanzas"), 400, "MODULE_UNKNOWN", "post", p)
     _expect(upload(client, ANA, "a.txt", b"x", purpose="video"), 400, "PURPOSE_UNKNOWN", "post", p)
     _expect(upload(client, ANA, "run.exe", b"x"), 415, "EXTENSION_NOT_ALLOWED", "post", p)
-    big = upload(client, ANA, "big.png", b"0" * (5 * 1024 * 1024 + 1), purpose="onboarding_image")
+    big = upload(client, ANA, "big.png", b"0" * (5 * 1024 * 1024 + 1), purpose="onboarding_image", module="cursos")
     _expect(big, 413, "FILE_TOO_LARGE", "post", p)
     _expect(upload(client, ANA, "secret.zip", encrypted_zip()), 422, "ENCRYPTED_ARCHIVE", "post", p)
     first = client.post(BASE, headers={**ANA, **key}, files={"file": ("a.txt", b"x")}, data={"module": "cursos"})

@@ -8,6 +8,20 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: files
+          POSTGRES_PASSWORD: files
+          POSTGRES_DB: files_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U files -d files_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://files:files@localhost:5432/files_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -23,7 +37,7 @@ jobs:
         run: uv run mypy
       - name: Layers (import-linter)
         run: uv run lint-imports
-      - name: Tests
+      - name: Tests (real PostgreSQL, migrations applied with Alembic)
         run: uv run pytest
 
   production-image:

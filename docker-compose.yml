@@ -1,6 +1,7 @@
-# Local environment: PostgreSQL + the API with fake Knox, Blob and Defender adapters.
+# Local environment: PostgreSQL + a migration job + the API with fake Knox, Blob and Defender adapters.
 # Two synthetic companies (acme, globex) come with the fake identity adapter; see README for tokens.
-#   docker compose up --build            # API on http://localhost:8000/docs
+#   docker compose up --build            # migrates, then the API on http://localhost:8000/docs
+#   docker compose up -d db              # only the database, for `uv run pytest` on your machine
 #   docker compose run --rm reconcile    # one reconcile pass (what the CronJob will run)
 services:
   db:
@@ -13,13 +14,14 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U files -d files"]
       interval: 3s
       timeout: 3s
       retries: 20
 
-  api:
+  migrate:
     build: .
     environment: &app-env
       ENVIRONMENT: local
@@ -27,13 +29,21 @@ services:
       BLOB_ROOT: /data/blobs
       MOCK_SCAN_DELAY_SECONDS: "8"
       SCAN_WAIT_SECONDS: "60"
+    command: ["uv", "run", "--no-dev", "python", "-m", "app.migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment: *app-env
     ports:
       - "8000:8000"
     volumes:
       - blobs:/data
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   reconcile:
     build: .
@@ -43,8 +53,8 @@ services:
     volumes:
       - blobs:/data
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

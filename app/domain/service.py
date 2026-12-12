@@ -1,7 +1,7 @@
 """Business rules: access, state machine, status sync, audit."""
 
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, BinaryIO
 
 from sqlalchemy import select, update
@@ -22,11 +22,6 @@ USABLE_REASON = {
     FileState.MALICIOUS: "FILE_REJECTED",
     FileState.UPLOAD_FAILED: "UPLOAD_FAILED",
 }
-
-
-def _aware(dt: datetime) -> datetime:
-    """SQLite returns naive datetimes; PostgreSQL returns aware ones. Treat naive as UTC."""
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def audit(
@@ -146,7 +141,7 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
     elif tag == "Malicious":
         if _transition(db, f, FileState.MALICIOUS, "FILE_REJECTED", tag, correlation_id, delete=True):
             delete_content(db, f, ports, correlation_id)
-    elif f.state == FileState.PENDING_SCAN.value and f.scan_deadline_at and utcnow() > _aware(f.scan_deadline_at):
+    elif f.state == FileState.PENDING_SCAN.value and f.scan_deadline_at and utcnow() > f.scan_deadline_at:
         # wait expired: blocked, never deleted automatically, a late result can still resolve it (VA-12)
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "SCAN_TIMEOUT", tag, correlation_id)
     return f

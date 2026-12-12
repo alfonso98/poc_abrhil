@@ -12,12 +12,14 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     BigInteger,
     DateTime,
+    ForeignKeyConstraint,
     Index,
     Integer,
     MetaData,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -57,6 +59,8 @@ class FileRecord(Base):
     __table_args__ = (
         # The insert is the lock against duplicate uploads across replicas (US-02)
         UniqueConstraint("tenant_id", "uploader_id", "idempotency_key", name="uq_files_idempotency"),
+        # Lets file_grants point at (tenant, file) so a grant can never cross tenants
+        UniqueConstraint("tenant_id", "id", name="uq_files_tenant_id"),
         Index("ix_files_tenant_state", "tenant_id", "state"),
         Index("ix_files_state_created", "state", "created_at"),  # reconcile batches
     )
@@ -95,7 +99,7 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
     __table_args__ = (Index("ix_audit_tenant_file", "tenant_id", "file_id"),)
 
-    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     file_id: Mapped[str | None] = mapped_column(String(36))  # no FK on purpose: audit outlives content
     actor_id: Mapped[str] = mapped_column(String(64), nullable=False)  # user id or "system"
@@ -104,3 +108,35 @@ class AuditLog(Base):
     detail: Mapped[str | None] = mapped_column(Text)
     correlation_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FileGrant(Base):
+    """Access granted to an approver: one file (file_id set) or every file of the tenant (file_id null).
+
+    Created and revoked by admins (story 11). Rows are never deleted: a revoked grant keeps its history.
+    """
+
+    __tablename__ = "file_grants"
+    __table_args__ = (
+        # Same-tenant guarantee: when file_id is set, (tenant_id, file_id) must be an existing file of that tenant.
+        # A null file_id (tenant-wide grant) skips the check.
+        ForeignKeyConstraint(["tenant_id", "file_id"], ["files.tenant_id", "files.id"], name="fk_grants_file_tenant"),
+        Index("ix_grants_tenant_grantee", "tenant_id", "grantee_user_id"),
+        # At most one active grant per grantee and target
+        Index(
+            "uq_grants_active",
+            "tenant_id",
+            "grantee_user_id",
+            text("coalesce(file_id, '')"),
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_id: Mapped[str | None] = mapped_column(String(36))
+    grantee_user_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    granted_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

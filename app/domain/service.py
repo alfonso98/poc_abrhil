@@ -21,6 +21,7 @@ USABLE_REASON = {
     FileState.SCAN_REVIEW_REQUIRED: "SCAN_REVIEW_REQUIRED",
     FileState.MALICIOUS: "FILE_REJECTED",
     FileState.UPLOAD_FAILED: "UPLOAD_FAILED",
+    FileState.REJECTED: "FILE_REJECTED",  # state_reason carries the specific reason, e.g. ENCRYPTED_ARCHIVE
 }
 
 
@@ -60,7 +61,7 @@ def load_file(db: Session, ident: Identity, file_id: str, correlation_id: str | 
     if f is None or not can_access(ident, f):
         audit(db, ident, ident.tenant_id, file_id, "ACCESS", "denied", correlation_id=correlation_id)
         db.commit()
-        raise ApiError(404, "FILE_NOT_FOUND", "File not found.")
+        raise ApiError("FILE_NOT_FOUND")
     return f
 
 

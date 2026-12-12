@@ -19,6 +19,8 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.13",
   "import-linter>=2.1",
+  "jsonschema>=4.26.0",
+  "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.ruff]
@@ -56,6 +58,7 @@ name = "Layers: api and adapters never import each other; both sit above the dom
 type = "layers"
 layers = [
   "app.__main__",
+  "app.export_docs",
   "app.main | app.reconcile | app.migrate",
   "app.api | app.adapters",
   "app.db | app.wiring",

@@ -119,6 +119,10 @@
           {
             "name": "purpose",
             "value": "general"
+          },
+          {
+            "name": "module",
+            "value": "presupuestos"
           }
         ]
       }
@@ -156,6 +160,10 @@
           {
             "name": "purpose",
             "value": "general"
+          },
+          {
+            "name": "module",
+            "value": "presupuestos"
           }
         ]
       }
@@ -193,6 +201,10 @@
           {
             "name": "purpose",
             "value": "general"
+          },
+          {
+            "name": "module",
+            "value": "presupuestos"
           }
         ]
       }
@@ -230,6 +242,10 @@
           {
             "name": "purpose",
             "value": "general"
+          },
+          {
+            "name": "module",
+            "value": "presupuestos"
           }
         ]
       }

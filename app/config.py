@@ -32,6 +32,8 @@ PURPOSE_LIMITS = {
     "onboarding_image": 5 * MB,
     "onboarding_video": 100 * MB,
 }
+# Modules that may own a file. Required on upload (story 04): the owner module decides who may read it later.
+MODULES = ("presupuestos", "cursos")
 ALLOWED_EXTENSIONS = {
     ".pdf",
     ".png",

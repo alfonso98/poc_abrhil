@@ -23,6 +23,12 @@ tests/        pytest suite (ported from the POC smoke test)
 
 Real adapters (Knox identity, Azure Blob, Defender results) arrive with backlog stories 05, 07 and 10 and implement the ports in `app/domain/ports.py`.
 
+## API contract
+
+`docs/api-contract.md` explains the calls, the single error shape and the file states. `docs/openapi.json` and
+`docs/error-catalogue.md` are generated (`uv run python -m app.export_docs`) and a test fails when they are out of date.
+`module` (`presupuestos` or `cursos`) is required on upload.
+
 ## Quality gates
 
 Python 3.14 (see `.python-version`), dependencies locked with uv. CI runs these on every push and pull request:

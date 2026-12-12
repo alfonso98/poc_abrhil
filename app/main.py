@@ -3,9 +3,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .api.errors import api_error_handler
+from .api import errors
+from .api.openapi import build_openapi
 from .api.routes import router
-from .domain.errors import ApiError
 from .wiring import build_ports
 
 
@@ -21,8 +21,9 @@ app = FastAPI(
     lifespan=lifespan,
     description="Local and test runs use fake Knox, Blob and Defender adapters. See README for demo tokens.",
 )
-app.add_exception_handler(ApiError, api_error_handler)
+errors.install(app)
 app.include_router(router)
+app.openapi = lambda: build_openapi(app)  # type: ignore[method-assign]
 
 
 @app.get("/health")

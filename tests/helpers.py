@@ -21,12 +21,13 @@ def upload(
     data: bytes,
     key: str | None = None,
     purpose: str = "general",
+    module: str | None = "presupuestos",
 ) -> Any:
     return c.post(
         BASE,
         headers={**headers, "Idempotency-Key": key or str(uuid.uuid4())},
         files={"file": (name, data)},
-        data={"purpose": purpose},
+        data={"purpose": purpose, **({"module": module} if module else {})},
     )
 
 

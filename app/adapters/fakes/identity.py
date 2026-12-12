@@ -19,8 +19,8 @@ _EXPIRED = {"token-expired"}
 class FakeIdentityProvider:
     def validate(self, token: str, tenant_id: str) -> Identity:
         if token in _EXPIRED or token not in _FAKE_KNOX:
-            raise ApiError(401, "AUTH_INVALID_TOKEN", "Invalid or expired token.")
+            raise ApiError("AUTH_INVALID_TOKEN")
         identity = _FAKE_KNOX[token]
         if identity.tenant_id != tenant_id:
-            raise ApiError(403, "TENANT_MISMATCH", "Tenant does not match the authenticated identity.")
+            raise ApiError("TENANT_MISMATCH")
         return identity

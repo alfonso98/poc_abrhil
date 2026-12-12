@@ -83,9 +83,6 @@ class FakeBlobStore:
 
         return gen()
 
-    def open_binary(self, blob_path: str) -> BinaryIO:
-        return open(self._path(blob_path), "rb")
-
     def delete(self, blob_path: str) -> None:
         self._path(blob_path).unlink(missing_ok=True)
         self._sidecar(blob_path).unlink(missing_ok=True)

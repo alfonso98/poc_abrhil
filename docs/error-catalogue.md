@@ -22,6 +22,8 @@ Codes never change or get reused after the pilot starts.
 | `PURPOSE_UNKNOWN` | 400 | El propósito indicado no existe. Valores permitidos: {allowed}. | Usa uno de los propósitos permitidos. |
 | `EXTENSION_NOT_ALLOWED` | 415 | No se aceptan archivos con extensión '{ext}'. | Convierte el archivo a un formato permitido. |
 | `FILE_TOO_LARGE` | 413 | El archivo supera el límite de {limit_mb} MB para este tipo de carga. | Reduce el tamaño del archivo e inténtalo de nuevo. |
+| `INVALID_ARCHIVE` | 422 | El archivo comprimido está dañado o no es un archivo válido. | Vuelve a comprimirlo y súbelo de nuevo. |
+| `EMPTY_FILE` | 422 | El archivo está vacío. | Selecciona un archivo con contenido. |
 | `ENCRYPTED_ARCHIVE` | 422 | No se aceptan archivos comprimidos con contraseña. | Súbelo de nuevo sin contraseña. |
 | `STORAGE_ERROR` | 500 | No pudimos guardar el archivo. | Inténtalo de nuevo en unos minutos. |
 | `FILE_NOT_FOUND` | 404 | No encontramos el archivo. | Revisa el identificador o pide acceso. |

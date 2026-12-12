@@ -56,6 +56,10 @@ ERRORS: dict[str, ErrorSpec] = {
         "El archivo supera el límite de {limit_mb} MB para este tipo de carga.",
         "Reduce el tamaño del archivo e inténtalo de nuevo.",
     ),
+    "INVALID_ARCHIVE": ErrorSpec(
+        422, "El archivo comprimido está dañado o no es un archivo válido.", "Vuelve a comprimirlo y súbelo de nuevo."
+    ),
+    "EMPTY_FILE": ErrorSpec(422, "El archivo está vacío.", "Selecciona un archivo con contenido."),
     "ENCRYPTED_ARCHIVE": ErrorSpec(
         422, "No se aceptan archivos comprimidos con contraseña.", "Súbelo de nuevo sin contraseña."
     ),

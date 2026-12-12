@@ -151,7 +151,7 @@ def _fail(
 
 
 def store(
-    db: Session, ports: Ports, ident: Identity, rec: FileRecord, src: BinaryIO, ext: str, limit: int, corr: str
+    db: Session, ports: Ports, ident: Identity, rec: FileRecord, src: BinaryIO, limit: int, corr: str
 ) -> FileRecord:
     try:
         ports.storage.delete(rec.blob_path)  # leftovers from a dead first attempt; writes never overwrite
@@ -160,14 +160,6 @@ def store(
         _fail(db, ports, ident, rec, corr, "FILE_TOO_LARGE", limit_mb=limit // config.MB)
     except Exception:
         _fail(db, ports, ident, rec, corr, "STORAGE_ERROR")
-
-    try:
-        with ports.storage.open_binary(rec.blob_path) as stored:
-            encrypted = service.has_encrypted_archive(stored, ext)
-    except Exception:
-        _fail(db, ports, ident, rec, corr, "STORAGE_ERROR")
-    if encrypted:
-        _fail(db, ports, ident, rec, corr, "ENCRYPTED_ARCHIVE")
 
     rec.size_bytes, rec.sha256, rec.etag = props.size, props.sha256, props.etag
     rec.state, rec.state_reason, rec.revision = FileState.PENDING_SCAN.value, None, rec.revision + 1

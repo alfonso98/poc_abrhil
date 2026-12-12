@@ -137,7 +137,7 @@ def test_auth_and_lookup_errors_have_the_one_shape(client: TestClient) -> None:
 
 
 def test_download_of_a_file_that_is_not_usable_is_documented(client: TestClient) -> None:
-    fid = upload(client, ANA, "eicar.com", EICAR).json()["file_id"]
+    fid = upload(client, ANA, "eicar.txt", EICAR).json()["file_id"]
     r = client.get(f"{BASE}/{fid}/download", headers=ANA)
     _expect(r, 409, "FILE_NOT_USABLE", "get", "/api/v1/files/{file_id}/download")
 

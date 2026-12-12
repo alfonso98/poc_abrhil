@@ -59,7 +59,7 @@ def test_access_control_between_users_and_companies(client: TestClient) -> None:
 
 def test_scan_verdicts_download_and_verify(client: TestClient) -> None:
     clean_id = upload(client, ANA, "budget.pdf", b"hello budget").json()["file_id"]
-    eicar_id = upload(client, ANA, "eicar.com", EICAR).json()["file_id"]
+    eicar_id = upload(client, ANA, "eicar.txt", EICAR).json()["file_id"]
 
     assert wait_for_state(client, ANA, clean_id, "CLEAN")["usable"]
     e = wait_for_state(client, ANA, eicar_id, "MALICIOUS")

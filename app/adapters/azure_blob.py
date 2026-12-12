@@ -11,7 +11,6 @@ Rules this adapter keeps (they come from the Defender spike and the design):
 """
 
 import hashlib
-import io
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -67,39 +66,6 @@ class _Metered:
             raise LimitExceeded()
         self.digest.update(chunk)
         return chunk
-
-
-class _RangeReader(io.RawIOBase):
-    """Seekable read handle over a blob, fetched in ranges (the zip check only needs the end and a few headers)."""
-
-    def __init__(self, blob: BlobClient, size: int, etag: str) -> None:
-        self._blob, self._size, self._etag, self._pos = blob, size, etag, 0
-
-    def readable(self) -> bool:
-        return True
-
-    def seekable(self) -> bool:
-        return True
-
-    def tell(self) -> int:
-        return self._pos
-
-    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
-        base = {io.SEEK_SET: 0, io.SEEK_CUR: self._pos, io.SEEK_END: self._size}[whence]
-        self._pos = max(0, base + offset)
-        return self._pos
-
-    def readinto(self, buffer: Any) -> int:
-        n = min(len(buffer), self._size - self._pos)
-        if n <= 0:
-            return 0
-        with _storage_errors():
-            data = self._blob.download_blob(
-                offset=self._pos, length=n, etag=self._etag, match_condition=MatchConditions.IfNotModified
-            ).readall()
-        buffer[: len(data)] = data
-        self._pos += len(data)
-        return len(data)
 
 
 class AzureBlobStore:
@@ -179,15 +145,6 @@ class AzureBlobStore:
                 yield from downloader.chunks()
 
         return chunks()
-
-    def open_binary(self, blob_path: str) -> BinaryIO:
-        blob = self._blob(blob_path)
-        try:
-            with _storage_errors(passthrough=(404,)):
-                p = blob.get_blob_properties()
-        except ResourceNotFoundError:
-            raise FileNotFoundError(blob_path) from None
-        return cast(BinaryIO, io.BufferedReader(_RangeReader(blob, p.size, p.etag), buffer_size=1024 * 1024))
 
     def delete(self, blob_path: str) -> None:
         blob = self._blob(blob_path)

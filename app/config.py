@@ -39,21 +39,21 @@ MODULE_PURPOSES = {
     "presupuestos": ("general",),
     "cursos": ("general", "onboarding_image", "onboarding_video"),
 }
-ALLOWED_EXTENSIONS = {
-    ".pdf",
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".txt",
-    ".csv",
-    ".xlsx",
-    ".docx",
-    ".mp4",
-    ".zip",
-    ".7z",
-    ".rar",
-    ".com",  # .com only so the EICAR demo file is uploadable
+_DOCUMENTS = {".pdf", ".txt", ".csv", ".xlsx", ".docx"}
+_IMAGES = {".png", ".jpg", ".jpeg"}
+_ARCHIVES = {".zip", ".7z", ".rar"}
+# What each purpose accepts (story 09). Anything else is refused at upload. Nothing here is executable.
+PURPOSE_EXTENSIONS = {
+    "general": _DOCUMENTS | _IMAGES | _ARCHIVES,
+    "onboarding_image": _IMAGES,
+    "onboarding_video": {".mp4"},
 }
+# An extension in the middle of a name (report.exe.pdf) from this list gets the file refused: an executable posing as
+# a document. The last extension is checked against PURPOSE_EXTENSIONS, which has none of these.
+BLOCKED_INNER_EXTENSIONS = {
+    ".exe", ".com", ".bat", ".cmd", ".scr", ".msi", ".dll", ".js", ".jse", ".vbs", ".vbe", ".wsf", ".ps1",
+    ".jar", ".sh", ".lnk", ".hta", ".cpl", ".reg", ".apk",
+}  # fmt: skip
 MAX_VERIFY_REFS = int(os.getenv("MAX_VERIFY_REFS", "100"))  # Q12, configurable
 
 # Mock Defender timing (real values come from the Defender spike, Q5)

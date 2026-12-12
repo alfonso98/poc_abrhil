@@ -117,7 +117,7 @@ def test_a_user_cannot_open_a_colleagues_file_but_an_admin_can(client: TestClien
     admin = headers_for("root", "admin", ("acme",))
     assert client.get(f"{BASE}/{fid}/download", headers=admin).content == b"mine"
     # even an admin cannot use a file that is not CLEAN
-    eicar = upload(client, ana, "e.com", b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+    eicar = upload(client, ana, "e.txt", b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
     assert client.get(f"{BASE}/{eicar.json()['file_id']}/download", headers=admin).status_code == 409
 
 

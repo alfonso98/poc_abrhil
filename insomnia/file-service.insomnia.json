@@ -172,7 +172,7 @@
       "_id": "req_3",
       "_type": "request",
       "parentId": "fld_files",
-      "name": "3. Upload eicar.com (malware test file)",
+      "name": "3. Upload eicar.txt (malware test file)",
       "method": "POST",
       "url": "{{ _.base_url }}/api/v1/files",
       "headers": [
@@ -196,7 +196,7 @@
           {
             "name": "file",
             "type": "file",
-            "fileName": "samples/eicar.com"
+            "fileName": "samples/eicar.txt"
           },
           {
             "name": "purpose",

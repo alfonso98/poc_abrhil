@@ -1,8 +1,7 @@
 """Business rules: access, state machine, status sync, audit."""
 
-import zipfile
 from datetime import timedelta
-from typing import Any, BinaryIO
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -71,17 +70,6 @@ def load_file(db: Session, ident: Identity, file_id: str, correlation_id: str | 
 
 def is_usable(f: FileRecord) -> bool:
     return f.state == FileState.CLEAN.value
-
-
-def has_encrypted_archive(src: BinaryIO, ext: str) -> bool:
-    """POC: zip only (encryption flag in the headers). Story 09 reworks archive checks."""
-    if ext != ".zip":
-        return False
-    try:
-        with zipfile.ZipFile(src) as z:
-            return any(i.flag_bits & 0x1 for i in z.infolist())
-    except zipfile.BadZipFile:
-        return False
 
 
 def _transition(

@@ -11,7 +11,6 @@ import os
 import socket
 import tracemalloc
 import uuid
-import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -165,22 +164,6 @@ def test_delete_is_idempotent(backend: Backend) -> None:
     backend.store.delete(path)
     backend.store.delete(path)
     assert backend.store.get_properties(path) is None
-
-
-def test_open_binary_is_seekable_and_zip_files_can_be_read(backend: Backend) -> None:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("a.txt", "hello " * 2000)
-        z.writestr("b.txt", "world")
-    path, _ = _write(backend, buf.getvalue())
-    with backend.store.open_binary(path) as f:
-        assert zipfile.ZipFile(f).namelist() == ["a.txt", "b.txt"]
-        f.seek(0)
-        assert f.read(2) == b"PK"
-        f.seek(-22, io.SEEK_END)
-        assert f.read(4) == b"PK\x05\x06"
-    with pytest.raises(FileNotFoundError):
-        backend.store.open_binary(f"acme/{uuid.uuid4()}")
 
 
 class _Zeros:

@@ -52,10 +52,6 @@ class BlobStore(Protocol):
         """Conditional read: None when the content no longer matches the registered ETag."""
         ...
 
-    def open_binary(self, blob_path: str) -> BinaryIO:
-        """Seekable read handle, used by the upload-time archive check (story 09 replaces it)."""
-        ...
-
     def delete(self, blob_path: str) -> None: ...
 
 

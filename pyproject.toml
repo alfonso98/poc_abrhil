@@ -24,6 +24,8 @@ dev = [
   "import-linter>=2.1",
   "jsonschema>=4.26.0",
   "types-jsonschema>=4.26.0.20261006",
+  "pyzipper>=0.4.0",
+  "py7zr>=1.1.4",
 ]
 
 [tool.ruff]

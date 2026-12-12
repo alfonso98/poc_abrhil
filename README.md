@@ -149,7 +149,7 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 3. *6. Verify* returns `all_usable: true` - what a consumer backend (Presupuestos) calls before confirming.
 4. *2. Upload (FIXED key)* twice: same `file_id`, no second transfer. Change the file and resend: `409`.
 5. **Dani** (admin) - Status/Download Ana's file: allowed. **Beto** (approver, no grant): `404`. **Carla** (other company): `404`. Tenant header not in the token: `403`.
-6. **Ana** - *3. Upload eicar.com*, poll: `MALICIOUS`, content deleted. *4. stuck.txt*: after 60 s `SCAN_REVIEW_REQUIRED`.
+6. **Ana** - *3. Upload eicar.txt* (create `samples/eicar.txt` yourself with the public EICAR test string; it is not committed because antivirus tools flag it), poll: `MALICIOUS`, content deleted. *4. stuck.txt*: after 60 s `SCAN_REVIEW_REQUIRED`.
 7. **Dani** - *8. Audit trail* (admin only, POC) shows who did what, with correlation ids and no file names.
 
 ## Data model (`app/domain/models.py`)

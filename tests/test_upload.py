@@ -103,7 +103,9 @@ def test_same_key_with_another_name_purpose_or_module_is_a_conflict(client: Test
     assert upload(client, ANA, "budget.pdf", b"x", key).status_code == 202
     assert upload(client, ANA, "other.pdf", b"x", key).status_code == 409
     assert upload(client, ANA, "budget.pdf", b"x", key, module="cursos").status_code == 409
-    assert upload(client, ANA, "budget.pdf", b"x", key, purpose="onboarding_image", module="cursos").status_code == 409
+    key2 = str(uuid.uuid4())
+    assert upload(client, ANA, "pic.png", b"x", key2, purpose="general", module="cursos").status_code == 202
+    assert upload(client, ANA, "pic.png", b"x", key2, purpose="onboarding_image", module="cursos").status_code == 409
 
 
 def test_the_same_key_for_another_user_or_company_is_a_different_file(client: TestClient) -> None:
@@ -270,7 +272,7 @@ def test_the_limit_is_also_enforced_while_streaming_to_storage(client: TestClien
         db_rec = db.get(FileRecord, rec.id)
         assert db_rec is not None
         with pytest.raises(Exception, match="FILE_TOO_LARGE"):
-            uploads.store(db, _ports(client), _ident(), db_rec, io.BytesIO(b"x" * (5 * MB + 1)), ".png", 5 * MB, "corr")
+            uploads.store(db, _ports(client), _ident(), db_rec, io.BytesIO(b"x" * (5 * MB + 1)), 5 * MB, "corr")
         db.refresh(db_rec)
         assert db_rec.state == "UPLOAD_FAILED" and db_rec.state_reason == "FILE_TOO_LARGE"
 

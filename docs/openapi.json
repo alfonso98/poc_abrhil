@@ -347,7 +347,7 @@
                 }
               }
             },
-            "description": "Error codes: ENCRYPTED_ARCHIVE"
+            "description": "Error codes: EMPTY_FILE, ENCRYPTED_ARCHIVE, INVALID_ARCHIVE"
           },
           "500": {
             "content": {

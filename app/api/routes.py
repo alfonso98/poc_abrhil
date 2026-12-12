@@ -1,7 +1,4 @@
-import os
-import re
 import uuid
-from pathlib import PurePosixPath
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
@@ -12,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.db import get_db
-from app.domain import service, uploads
+from app.domain import service, uploads, validation
 from app.domain.errors import ApiError
 from app.domain.identity import Identity
 from app.domain.models import AuditLog, FileRecord, FileState
@@ -56,11 +53,6 @@ def _status(f: FileRecord) -> StatusOut:
     )
 
 
-def _sanitize(name: str) -> str:
-    base = PurePosixPath(name.replace("\\", "/")).name
-    return re.sub(r"[^\w.\- ]", "_", base)[:255] or "file"
-
-
 @router.post(
     "",
     status_code=202,
@@ -77,6 +69,8 @@ def _sanitize(name: str) -> str:
         "PURPOSE_UNKNOWN",
         "EXTENSION_NOT_ALLOWED",
         "FILE_TOO_LARGE",
+        "EMPTY_FILE",
+        "INVALID_ARCHIVE",
         "ENCRYPTED_ARCHIVE",
         "STORAGE_ERROR",
     ),
@@ -102,14 +96,12 @@ def upload(
         raise ApiError("PURPOSE_UNKNOWN", allowed=", ".join(config.PURPOSE_LIMITS))
     if purpose not in config.MODULE_PURPOSES[module]:
         raise ApiError("PURPOSE_NOT_ALLOWED", purpose=purpose, module=module)
-    name = _sanitize(file.filename or "file")
-    ext = os.path.splitext(name)[1].lower()
-    if ext not in config.ALLOWED_EXTENSIONS:
-        raise ApiError("EXTENSION_NOT_ALLOWED", ext=ext)
+    name = validation.sanitize_name(file.filename or "file")
     limit = config.PURPOSE_LIMITS[purpose]
     if file.size is not None and file.size > limit:  # known from the multipart parse: refuse before any row or blob
         raise ApiError("FILE_TOO_LARGE", limit_mb=limit // config.MB)
 
+    validation.validate_upload(name, purpose, file.file)  # extension, empty file, archive structure and password
     rec, must_upload = uploads.claim(
         db,
         ports,
@@ -123,7 +115,7 @@ def upload(
         corr=corr,
     )
     if must_upload:
-        rec = uploads.store(db, ports, ident, rec, file.file, ext, limit, corr)
+        rec = uploads.store(db, ports, ident, rec, file.file, limit, corr)
     return _status(rec)
 
 

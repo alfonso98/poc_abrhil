@@ -6,6 +6,7 @@ in `app.adapters.fakes`, which is never shipped to production (see `app.wiring`)
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import BinaryIO, Protocol
 
 from .identity import Identity
@@ -15,11 +16,20 @@ class LimitExceeded(Exception):
     """Raised by a storage adapter when the stream is larger than the allowed size."""
 
 
+class StorageError(OSError):
+    """The storage service could not be reached or refused the call (outage, throttling, permissions).
+
+    Different from "the blob is not there" (None / FileNotFoundError): callers must never read an outage as a
+    content change.
+    """
+
+
 @dataclass(frozen=True)
 class BlobProps:
     etag: str
     size: int
     sha256: str
+    last_modified: datetime | None = None  # when the content was last written (story 10: stale verdicts)
 
 
 class IdentityProvider(Protocol):

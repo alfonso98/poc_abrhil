@@ -63,3 +63,9 @@ IDENTITY_ADAPTER = os.getenv("IDENTITY_ADAPTER", "jwt")  # jwt (simplified, stor
 IDENTITY_JWT_SECRET = os.getenv("IDENTITY_JWT_SECRET")  # from the secret store; at least 32 bytes
 STORAGE_ADAPTER = os.getenv("STORAGE_ADAPTER", "fake")
 SCAN_ADAPTER = os.getenv("SCAN_ADAPTER", "fake")
+
+# Azure Blob (story 07). The account has no keys: the service signs in with its Workload Identity.
+AZURE_STORAGE_ACCOUNT_URL = os.getenv("AZURE_STORAGE_ACCOUNT_URL")  # https://<account>.blob.core.windows.net
+AZURE_STORAGE_CONTAINER = os.getenv("AZURE_STORAGE_CONTAINER", "quarantine")
+# workload_identity (AKS) | default (developer login via az/VS Code) | emulator (Azurite only, refused in production)
+AZURE_AUTH = os.getenv("AZURE_AUTH", "workload_identity")

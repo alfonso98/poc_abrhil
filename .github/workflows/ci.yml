@@ -37,8 +37,22 @@ jobs:
         run: uv run mypy
       - name: Layers (import-linter)
         run: uv run lint-imports
-      - name: Tests (real PostgreSQL, migrations applied with Alembic)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start Azurite (Azure Storage emulator) for the blob contract tests
+        run: |
+          npm install --global azurite
+          nohup azurite-blob --silent --skipApiVersionCheck --location "$RUNNER_TEMP/azurite" > "$RUNNER_TEMP/azurite.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/10000) 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/azurite.log"; echo "Azurite did not start"; exit 1
+      - name: Tests (real PostgreSQL with Alembic migrations, Azurite for the blob adapter)
         run: uv run pytest
+        env:
+          REQUIRE_AZURITE: "1"
 
   production-image:
     # Decision Q13: the production image must build without the fake adapters and still import.

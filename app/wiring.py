@@ -12,6 +12,7 @@ import importlib
 from typing import Any
 
 from . import config
+from .adapters.azure_blob import AzureBlobStore, AzureScanReader
 from .adapters.jwt_identity import LocalJwtIdentityProvider, check_secret
 from .domain.errors import StartupError
 from .domain.ports import IdentityProvider, Ports
@@ -56,11 +57,13 @@ def build_ports(
     if environment == "production" and fake_kinds:
         raise StartupError(f"Refusing to start in production with fake adapters: {', '.join(fake_kinds)}.")
 
+    if storage_adapter != scan_adapter:
+        raise StartupError("The storage and scan adapters must both be 'fake' or both be 'azure'.")
     identity = _build_identity(identity_adapter, environment)
-    for kind, story in (("storage", "story 07"), ("scan", "story 10")):
-        if allowed[kind][0] == "azure":
-            raise StartupError(f"{kind.capitalize()} adapter 'azure' is not implemented yet ({story}).")
+    if storage_adapter == "azure":
+        store = AzureBlobStore.from_settings(environment)
+        return Ports(identity=identity, storage=store, scan=AzureScanReader(store))
 
     fakes = _fake_storage()
-    store = fakes.FakeBlobStore()
-    return Ports(identity=identity, storage=store, scan=fakes.FakeScanReader(store))
+    fake_store = fakes.FakeBlobStore()
+    return Ports(identity=identity, storage=fake_store, scan=fakes.FakeScanReader(fake_store))

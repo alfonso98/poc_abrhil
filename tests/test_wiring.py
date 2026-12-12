@@ -19,12 +19,36 @@ def test_production_names_every_fake_adapter() -> None:
         build_ports(environment="production")
 
 
-def test_real_adapters_are_not_built_yet(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(config, "IDENTITY_JWT_SECRET", "p" * 40)
-    with pytest.raises(StartupError, match="not implemented yet"):
-        build_ports(environment="production", storage_adapter="azure", scan_adapter="azure")
+def test_knox_is_not_built_yet() -> None:
     with pytest.raises(StartupError, match="knox"):
         build_ports(environment="local", identity_adapter="knox")
+
+
+def test_azure_storage_needs_an_account_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "IDENTITY_JWT_SECRET", "p" * 40)
+    monkeypatch.setattr(config, "AZURE_STORAGE_ACCOUNT_URL", None)
+    with pytest.raises(StartupError, match="AZURE_STORAGE_ACCOUNT_URL"):
+        build_ports(environment="production", storage_adapter="azure", scan_adapter="azure")
+
+
+def test_the_emulator_login_is_refused_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "IDENTITY_JWT_SECRET", "p" * 40)
+    monkeypatch.setattr(config, "AZURE_STORAGE_ACCOUNT_URL", "http://127.0.0.1:10000/devstoreaccount1")
+    monkeypatch.setattr(config, "AZURE_AUTH", "emulator")
+    with pytest.raises(StartupError, match="refused in production"):
+        build_ports(environment="production", storage_adapter="azure", scan_adapter="azure")
+
+
+def test_storage_and_scan_adapters_must_match() -> None:
+    with pytest.raises(StartupError, match="both be"):
+        build_ports(environment="local", storage_adapter="azure", scan_adapter="fake")
+
+
+def test_unknown_azure_auth_mode_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "AZURE_STORAGE_ACCOUNT_URL", "https://x.blob.core.windows.net")
+    monkeypatch.setattr(config, "AZURE_AUTH", "password")
+    with pytest.raises(StartupError, match="Unknown AZURE_AUTH"):
+        build_ports(environment="local", storage_adapter="azure", scan_adapter="azure")
 
 
 def test_unknown_adapter_name_is_refused() -> None:

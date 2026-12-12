@@ -37,7 +37,7 @@ def test_valid_token_gives_the_identity() -> None:
 def test_bad_tokens_are_all_rejected_the_same_way() -> None:
     other = jwt.encode({"sub": "ana", "role": "user", "tenants": ["acme"], "exp": int(time.time()) + 600}, "x" * 40)
     none_alg = jwt.encode(
-        {"sub": "ana", "role": "admin", "tenants": ["acme"], "exp": int(time.time()) + 600}, None, "none"
+        {"sub": "ana", "role": "admin", "tenants": ["acme"], "exp": int(time.time()) + 600}, "", "none"
     )
     bad = {
         "wrong signature": other,

@@ -30,6 +30,25 @@ Real adapters (Azure Blob, Defender results) arrive with backlog stories 07 and 
 `docs/error-catalogue.md` are generated (`uv run python -m app.export_docs`) and a test fails when they are out of date.
 `module` (`presupuestos` or `cursos`) is required on upload.
 
+## Azure Blob adapter
+
+`app/adapters/azure_blob.py` implements the storage port with the Azure SDK: 4 MiB blocks so memory stays flat, writes that
+never overwrite (`If-None-Match: *`), reads conditional on the ETag registered at upload, paths always `{tenant}/{file_id}`,
+no metadata or tag writes (the service identity cannot write tags). An outage raises `StorageError`; it is never read as
+"blob missing".
+
+| Setting | Meaning |
+| --- | --- |
+| `STORAGE_ADAPTER=azure`, `SCAN_ADAPTER=azure` | Use the real adapters (they must be chosen together). |
+| `AZURE_STORAGE_ACCOUNT_URL` | `https://<account>.blob.core.windows.net` (see `infra/` outputs). |
+| `AZURE_STORAGE_CONTAINER` | Default `quarantine`. |
+| `AZURE_AUTH` | `workload_identity` (default, AKS), `default` (your `az login`, for developers) or `emulator` (Azurite only, refused in production). |
+
+The same contract tests (`tests/test_storage_contract.py`) run against the fake store and Azurite (`npx azurite-blob
+--skipApiVersionCheck`, or `docker compose --profile azurite up -d azurite`; CI starts it). They also run against a real
+storage account when `AZURE_TEST_ACCOUNT_URL` is set and you are signed in with `az login`; a test container is created and
+deleted each run. Do not point it at the production account.
+
 ## Quality gates
 
 Python 3.14 (see `.python-version`), dependencies locked with uv. CI runs these on every push and pull request:

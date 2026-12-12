@@ -4,21 +4,28 @@ Maps to the plan: one `file_service` schema, `tenant_id` on every row,
 unique (tenant, user, idempotency key), state machine + deletion tracked separately,
 and an append-only audit log.
 """
+
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import (
-    BigInteger, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
+    BigInteger,
+    DateTime,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from .config import DB_SCHEMA
+from app.config import DB_SCHEMA
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def new_id() -> str:
@@ -29,7 +36,7 @@ class Base(DeclarativeBase):
     metadata = MetaData(schema=DB_SCHEMA)
 
 
-class FileState(str, enum.Enum):
+class FileState(enum.StrEnum):
     UPLOADING = "UPLOADING"
     PENDING_SCAN = "PENDING_SCAN"
     CLEAN = "CLEAN"
@@ -38,7 +45,7 @@ class FileState(str, enum.Enum):
     UPLOAD_FAILED = "UPLOAD_FAILED"
 
 
-class DeletionState(str, enum.Enum):
+class DeletionState(enum.StrEnum):
     NONE = "NONE"
     PENDING = "PENDING"
     DONE = "DONE"
@@ -60,7 +67,7 @@ class FileRecord(Base):
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
 
     purpose: Mapped[str] = mapped_column(String(64), nullable=False)  # e.g. general, onboarding_image
-    module: Mapped[str | None] = mapped_column(String(64))            # e.g. presupuestos, cursos
+    module: Mapped[str | None] = mapped_column(String(64))  # e.g. presupuestos, cursos
     original_name: Mapped[str] = mapped_column(String(255), nullable=False)  # sanitized; never used as path
     declared_content_type: Mapped[str | None] = mapped_column(String(128))
 
@@ -71,7 +78,7 @@ class FileRecord(Base):
 
     state: Mapped[str] = mapped_column(String(32), nullable=False, default=FileState.UPLOADING.value)
     state_reason: Mapped[str | None] = mapped_column(String(64))  # stable reason code
-    scan_result: Mapped[str | None] = mapped_column(String(64))   # raw Defender verdict tag
+    scan_result: Mapped[str | None] = mapped_column(String(64))  # raw Defender verdict tag
     scan_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -84,6 +91,7 @@ class FileRecord(Base):
 
 class AuditLog(Base):
     """Append-only. No original names, tokens or bytes here (US-19)."""
+
     __tablename__ = "audit_log"
     __table_args__ = (Index("ix_audit_tenant_file", "tenant_id", "file_id"),)
 
@@ -91,8 +99,8 @@ class AuditLog(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
     file_id: Mapped[str | None] = mapped_column(String(36))  # no FK on purpose: audit outlives content
     actor_id: Mapped[str] = mapped_column(String(64), nullable=False)  # user id or "system"
-    action: Mapped[str] = mapped_column(String(48), nullable=False)    # UPLOAD, STATE_CHANGE, DOWNLOAD, DENIED...
-    result: Mapped[str] = mapped_column(String(32), nullable=False)    # ok / denied / error
+    action: Mapped[str] = mapped_column(String(48), nullable=False)  # UPLOAD, STATE_CHANGE, DOWNLOAD, DENIED...
+    result: Mapped[str] = mapped_column(String(32), nullable=False)  # ok / denied / error
     detail: Mapped[str | None] = mapped_column(Text)
     correlation_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

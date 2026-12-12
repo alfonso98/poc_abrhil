@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install (python version comes from .python-version)
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Types (mypy --strict)
+        run: uv run mypy
+      - name: Layers (import-linter)
+        run: uv run lint-imports
+      - name: Tests
+        run: uv run pytest
+
+  production-image:
+    # Decision Q13: the production image must build without the fake adapters and still import.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build without fakes
+        run: docker build --build-arg INCLUDE_FAKES=false -t file-service:prod .
+      - name: Fakes are absent
+        run: docker run --rm file-service:prod sh -c '! test -e app/adapters/fakes'
+      - name: Refuses to start in production with fake adapters
+        run: |
+          if docker run --rm -e ENVIRONMENT=production file-service:prod \
+              uv run --no-dev python -c "from app.wiring import build_ports; build_ports()"; then
+            echo "expected a startup refusal"; exit 1
+          fi

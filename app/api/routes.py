@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.db import get_db
-from app.domain import service, uploads, validation
+from app.domain import grants, service, uploads, validation
 from app.domain.errors import ApiError
 from app.domain.identity import Identity
 from app.domain.models import AuditLog, FileRecord, FileState
@@ -152,6 +152,7 @@ def verify(
         raise ApiError("VERIFY_EMPTY")
     if len(ids) > config.MAX_VERIFY_REFS:
         raise ApiError("VERIFY_TOO_MANY", max=config.MAX_VERIFY_REFS)
+    scope = grants.scope_for(db, ident)
     rows = {
         f.id: f
         for f in db.scalars(select(FileRecord).where(FileRecord.tenant_id == ident.tenant_id, FileRecord.id.in_(ids)))
@@ -159,7 +160,7 @@ def verify(
     out: list[VerifyItem] = []
     for fid in ids:
         f = rows.get(fid)
-        if f is None or not service.can_access(ident, f):
+        if f is None or not service.can_access(ident, f, scope):
             out.append(VerifyItem(file_id=fid, state="UNKNOWN", usable=False, reason="FILE_NOT_FOUND"))
             continue
         out.append(VerifyItem(**_status(service.sync_status(db, f, ports)).model_dump()))

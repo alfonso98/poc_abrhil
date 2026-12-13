@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from .api import errors
 from .api.body_limit import BodyLimitMiddleware
+from .api.grants import router as grants_router
 from .api.openapi import build_openapi
 from .api.routes import router
 from .wiring import build_ports
@@ -25,6 +26,7 @@ app = FastAPI(
 errors.install(app)
 app.add_middleware(BodyLimitMiddleware)
 app.include_router(router)
+app.include_router(grants_router)
 app.openapi = lambda: build_openapi(app)  # type: ignore[method-assign]
 
 

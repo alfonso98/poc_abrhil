@@ -333,6 +333,105 @@
         }
       ],
       "sortKey": 8
+    },
+    {
+      "_id": "fld_grants",
+      "_type": "request_group",
+      "parentId": "wrk_filesvc",
+      "name": "Grants (admin)",
+      "sortKey": 2
+    },
+    {
+      "_id": "req_g1",
+      "_type": "request",
+      "parentId": "fld_grants",
+      "name": "Create grant: whole tenant for beto (use Dani)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/grants",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "sortKey": 1,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"grantee_user_id\": \"beto\"\n}"
+      }
+    },
+    {
+      "_id": "req_g2",
+      "_type": "request",
+      "parentId": "fld_grants",
+      "name": "Create grant: one file for beto (use Dani)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/grants",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "sortKey": 1,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"grantee_user_id\": \"beto\",\n  \"file_id\": \"{{ _.file_id }}\"\n}"
+      }
+    },
+    {
+      "_id": "req_g3",
+      "_type": "request",
+      "parentId": "fld_grants",
+      "name": "List active grants (use Dani)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/grants",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        }
+      ],
+      "sortKey": 1
+    },
+    {
+      "_id": "req_g4",
+      "_type": "request",
+      "parentId": "fld_grants",
+      "name": "Revoke grant (use Dani; set grant_id)",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/api/v1/grants/{{ _.grant_id }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token }}"
+        },
+        {
+          "name": "x-tenant-id",
+          "value": "{{ _.tenant }}"
+        }
+      ],
+      "sortKey": 1
     }
   ]
 }

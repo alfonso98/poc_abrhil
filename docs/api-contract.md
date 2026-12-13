@@ -83,3 +83,19 @@ Only `CLEAN` is usable. No role changes that. `reason` is a stable code (`OK`, `
 | a verdict older than the blob's last write | ignored, same as no verdict |
 | content changed or missing (ETag differs) | `SCAN_REVIEW_REQUIRED` (`CONTENT_MISMATCH`), also from `CLEAN` |
 | storage or the scan log cannot be reached | nothing changes; the next poll tries again. A clean tag is never accepted without the log while the check is on |
+
+## Who can open a file, and access grants (story 11)
+
+| Role | Opens |
+|---|---|
+| `user` | only the files they uploaded |
+| `admin` | every file of the tenant in the request (`x-tenant-id`) |
+| `approver` | only what an active grant covers: one file, or every file of the tenant. Files they uploaded themselves too |
+
+- The tenant in `x-tenant-id` must be in the caller's token list. A grant in one tenant gives nothing in another.
+- Nobody skips the scan: with a grant or as admin, a file that is not `CLEAN` cannot be downloaded or used.
+- A file you may not open and a file that does not exist answer the same (404 `FILE_NOT_FOUND`).
+- Only admins manage grants (`POST /api/v1/grants`, `GET /api/v1/grants`, `DELETE /api/v1/grants/{id}`), always in their own tenant.
+  A grant can have an expiry date; without one it lasts until revoked. Revoking is immediate and repeatable (204 both times).
+- Grants only matter for the `approver` role. A grant given to a plain `user` changes nothing.
+- Every grant, revoke and denied access is written to the audit log.

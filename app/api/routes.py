@@ -1,5 +1,6 @@
 import uuid
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
 from fastapi.responses import StreamingResponse
@@ -13,7 +14,7 @@ from app.domain import grants, service, uploads, validation
 from app.domain.errors import ApiError
 from app.domain.identity import Identity
 from app.domain.models import AuditLog, FileRecord, FileState
-from app.domain.ports import Ports
+from app.domain.ports import Ports, StorageError
 
 from .deps import current_identity, get_ports
 from .openapi import error_responses
@@ -173,7 +174,7 @@ def verify(
     response_class=StreamingResponse,
     responses={
         200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
-        **error_responses(*_AUTH, "FILE_NOT_FOUND", "FILE_NOT_USABLE", "CONTENT_CHANGED"),
+        **error_responses(*_AUTH, "FILE_NOT_FOUND", "FILE_NOT_USABLE", "CONTENT_CHANGED", "STORAGE_UNAVAILABLE"),
     },
 )
 def download(
@@ -186,21 +187,33 @@ def download(
     f = service.sync_status(db, f, ports)
     if not service.is_usable(f):
         raise ApiError("FILE_NOT_USABLE", reason=_status(f).reason)
-    stream = ports.storage.open_if_etag(f.blob_path, f.etag or "")
+    try:
+        stream = ports.storage.open_if_etag(f.blob_path, f.etag or "")
+    except StorageError:
+        raise ApiError("STORAGE_UNAVAILABLE") from None  # an outage is not a content change: the state stays as it is
     if stream is None:
-        service.audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", "ETAG_MISMATCH_ON_DOWNLOAD")
-        db.commit()
+        service.block_changed_content(db, f)
         raise ApiError("CONTENT_CHANGED")
     service.audit(db, ident, f.tenant_id, f.id, "DOWNLOAD")
     db.commit()
     return StreamingResponse(
         stream,
-        media_type=f.declared_content_type or "application/octet-stream",
+        # Always opaque bytes: the type the client declared at upload is not trusted, and nosniff stops the browser
+        # from guessing one. Always an attachment, never shown inline.
+        media_type="application/octet-stream",
         headers={
-            "Content-Disposition": f'attachment; filename="{f.original_name}"',
+            "Content-Disposition": content_disposition(f.original_name),
             "Content-Length": str(f.size_bytes),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
         },
     )
+
+
+def content_disposition(name: str) -> str:
+    """`attachment` with the name in two forms: a plain ASCII one for old clients and the UTF-8 one (RFC 6266)."""
+    ascii_name = "".join(c if c.isascii() and c.isprintable() and c not in '"\\;' else "_" for c in name) or "file"
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name, safe='')}"
 
 
 @router.get("/{file_id}/audit", include_in_schema=False)  # POC-only, not part of the MVP contract (story 04)

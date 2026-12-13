@@ -699,6 +699,16 @@
               }
             },
             "description": "Error codes: INTERNAL_ERROR"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: STORAGE_UNAVAILABLE"
           }
         },
         "summary": "Download a CLEAN file.",

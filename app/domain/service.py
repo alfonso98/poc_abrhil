@@ -228,6 +228,13 @@ def _block(
         delete_content(db, f, ports, correlation_id)
 
 
+def block_changed_content(db: Session, f: FileRecord, correlation_id: str | None = None) -> None:
+    """The bytes no longer match what was scanned (found while reading them). Block the file and record the incident."""
+    audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", "ETAG_MISMATCH_ON_DOWNLOAD", correlation_id)
+    db.commit()
+    _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "CONTENT_MISMATCH", None, correlation_id)
+
+
 def delete_content(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> None:
     try:
         ports.storage.delete(f.blob_path)

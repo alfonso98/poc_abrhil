@@ -77,6 +77,9 @@ ERRORS: dict[str, ErrorSpec] = {
     "FILE_NOT_USABLE": ErrorSpec(
         409, "El archivo todavía no se puede usar ({reason}).", "Espera a que termine la revisión o sube otro archivo."
     ),
+    "STORAGE_UNAVAILABLE": ErrorSpec(
+        503, "El almacenamiento no está disponible en este momento.", "Inténtalo de nuevo en unos minutos."
+    ),
     "CONTENT_CHANGED": ErrorSpec(
         409, "No pudimos confirmar que el archivo sea el original.", "Sube el archivo de nuevo."
     ),

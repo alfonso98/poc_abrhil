@@ -99,3 +99,15 @@ Only `CLEAN` is usable. No role changes that. `reason` is a stable code (`OK`, `
   A grant can have an expiry date; without one it lasts until revoked. Revoking is immediate and repeatable (204 both times).
 - Grants only matter for the `approver` role. A grant given to a plain `user` changes nothing.
 - Every grant, revoke and denied access is written to the audit log.
+
+## Download (story 12)
+
+`GET /api/v1/files/{file_id}/download` streams the bytes through the API. There are no public URLs or SAS links.
+
+- Needs access (see the roles above) and state `CLEAN`; anything else is 409 `FILE_NOT_USABLE` with the reason.
+- The read is conditional on the ETag registered at upload. If the bytes changed, the answer is 409 `CONTENT_CHANGED`, the file
+  moves to `SCAN_REVIEW_REQUIRED` and an incident is logged.
+- A storage outage is 503 `STORAGE_UNAVAILABLE` and changes nothing: retry in a few minutes.
+- Always `application/octet-stream`, `Content-Disposition: attachment` (plain ASCII name plus `filename*=UTF-8''...`),
+  `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. The content type the client declared at upload is not trusted.
+- Every download is audited.

@@ -118,7 +118,7 @@ the user (`sub`), a `role` (`user`, `admin` or `approver`) and the list of `tena
 | --- | --- |
 | `user` | their own files |
 | `admin` | every file of each tenant in their list (one tenant per call, chosen with `x-tenant-id`) |
-| `approver` | only what a grant allows. Grants arrive with story 11, so for now nothing of other people's |
+| `approver` | only what an active grant allows (one file or the whole tenant), set by an admin through `/api/v1/grants`, plus their own uploads |
 
 No role skips the scan: only `CLEAN` files can be downloaded or used.
 
@@ -149,6 +149,7 @@ Run Insomnia with the project folder as reference: in requests 1-4, re-pick the 
 3. *6. Verify* returns `all_usable: true` - what a consumer backend (Presupuestos) calls before confirming.
 4. *2. Upload (FIXED key)* twice: same `file_id`, no second transfer. Change the file and resend: `409`.
 5. **Dani** (admin) - Status/Download Ana's file: allowed. **Beto** (approver, no grant): `404`. **Carla** (other company): `404`. Tenant header not in the token: `403`.
+   Then **Dani** gives Beto a grant (*Grants / Create grant*, file or whole tenant): Beto can now open it. Revoke it and Beto gets `404` again.
 6. **Ana** - *3. Upload eicar.txt* (create `samples/eicar.txt` yourself with the public EICAR test string; it is not committed because antivirus tools flag it), poll: `MALICIOUS`, content deleted. *4. stuck.txt*: after the wait (`SCAN_WAIT_SECONDS`) `SCAN_REVIEW_REQUIRED`; a file named `protected.txt` shows `REJECTED`.
 7. **Dani** - *8. Audit trail* (admin only, POC) shows who did what, with correlation ids and no file names.
 

@@ -64,6 +64,14 @@ ERRORS: dict[str, ErrorSpec] = {
         422, "No se aceptan archivos comprimidos con contraseña.", "Súbelo de nuevo sin contraseña."
     ),
     "STORAGE_ERROR": ErrorSpec(500, "No pudimos guardar el archivo.", "Inténtalo de nuevo en unos minutos."),
+    # Access grants (story 11)
+    "GRANT_NOT_FOUND": ErrorSpec(404, "No encontramos el permiso.", "Revisa el identificador del permiso."),
+    "GRANT_EXISTS": ErrorSpec(
+        409, "Esa persona ya tiene ese permiso activo.", "Revoca el permiso actual si quieres cambiarlo."
+    ),
+    "GRANT_EXPIRY_IN_PAST": ErrorSpec(
+        400, "La fecha de vencimiento ya pasó.", "Indica una fecha futura o déjala vacía para que no venza."
+    ),
     # Status, verify, download
     "FILE_NOT_FOUND": ErrorSpec(404, "No encontramos el archivo.", "Revisa el identificador o pide acceso."),
     "FILE_NOT_USABLE": ErrorSpec(

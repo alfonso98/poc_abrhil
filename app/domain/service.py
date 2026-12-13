@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import config
 
 from .errors import ApiError
+from .grants import NO_GRANTS, GrantScope, scope_for
 from .identity import Identity
 from .models import AuditLog, DeletionState, FileRecord, FileState, utcnow
 from .ports import Ports, ScanLogError, StorageError
@@ -51,21 +52,24 @@ def audit(
     )
 
 
-def can_access(ident: Identity, f: FileRecord) -> bool:
-    """The tenant is always enforced. The file's owner can open it; an admin can open every file of the tenant.
+def can_access(ident: Identity, f: FileRecord, grants: GrantScope = NO_GRANTS) -> bool:
+    """Who may open a file. The tenant is always enforced, then:
 
-    Approvers see only what a grant allows. Grants arrive with story 11, so until then an approver sees nothing
-    of other people's files (closed by default).
+    - the uploader: always, whatever the role
+    - admin: every file of the tenant
+    - approver: only what an active grant covers (`grants`, loaded once with `grants.scope_for`)
+    - user: nothing of other people's
+    A grant never skips the scan: callers still require the file to be CLEAN.
     """
     if f.tenant_id != ident.tenant_id or f.tenant_id not in ident.allowed_tenants:
         return False
-    return f.uploader_id == ident.user_id or ident.role == "admin"
+    return f.uploader_id == ident.user_id or ident.role == "admin" or (ident.role == "approver" and grants.covers(f.id))
 
 
 def load_file(db: Session, ident: Identity, file_id: str, correlation_id: str | None = None) -> FileRecord:
     """Tenant filter on every query. Unknown and forbidden look the same to the caller."""
     f = db.scalar(select(FileRecord).where(FileRecord.id == file_id, FileRecord.tenant_id == ident.tenant_id))
-    if f is None or not can_access(ident, f):
+    if f is None or not can_access(ident, f, scope_for(db, ident)):
         audit(db, ident, ident.tenant_id, file_id, "ACCESS", "denied", correlation_id=correlation_id)
         db.commit()
         raise ApiError("FILE_NOT_FOUND")

@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import BinaryIO, Protocol
 
 from .identity import Identity
-from .scan import ScanResult
+from .scan import ScanLogEntry, ScanResult
 
 
 class LimitExceeded(Exception):
@@ -65,8 +65,22 @@ class ScanResultReader(Protocol):
         ...
 
 
+class ScanLogError(OSError):
+    """The scan log could not be queried (outage, permissions, throttling). Not the same as "no row"."""
+
+
+class ScanLogReader(Protocol):
+    def find_scans(self, blob_path: str, etag: str) -> list[ScanLogEntry]:
+        """Log rows for this blob at exactly this ETag, newest last. Empty: the log has nothing for it (yet).
+
+        Raises ScanLogError when the log cannot be read.
+        """
+        ...
+
+
 @dataclass(frozen=True)
 class Ports:
     identity: IdentityProvider
     storage: BlobStore
     scan: ScanResultReader
+    scan_log: ScanLogReader | None = None  # None: cross-check off (local and demo only, refused in production)

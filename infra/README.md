@@ -47,3 +47,9 @@ substitute for the two commands above.
 
 `STORAGE_ADAPTER=azure`, `AZURE_STORAGE_ACCOUNT_URL=<blobEndpoint>`, `AZURE_STORAGE_CONTAINER=<quarantineContainer>`,
 `AZURE_CLIENT_ID=<identityClientId>`, `DATABASE_URL` for the PostgreSQL host.
+
+## Scan log access
+
+The service identity gets the built-in `Log Analytics Reader` role on the workspace (read only) so it can confirm a clean tag
+against Defender's scan log. Retention is `logRetentionDays` (default 90). After deploying, set the service's
+`SCAN_LOG_WORKSPACE_ID` to the output `logAnalyticsCustomerId`.

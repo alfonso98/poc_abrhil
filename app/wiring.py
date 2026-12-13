@@ -13,6 +13,7 @@ from typing import Any
 
 from . import config
 from .adapters.azure_blob import AzureBlobStore, AzureScanReader
+from .adapters.azure_log import AzureScanLog
 from .adapters.jwt_identity import LocalJwtIdentityProvider, check_secret
 from .domain.errors import StartupError
 from .domain.ports import IdentityProvider, Ports
@@ -60,10 +61,17 @@ def build_ports(
     if storage_adapter != scan_adapter:
         raise StartupError("The storage and scan adapters must both be 'fake' or both be 'azure'.")
     identity = _build_identity(identity_adapter, environment)
+    cross_check = config.SCAN_CROSS_CHECK
+    if cross_check not in ("on", "off"):
+        raise StartupError("SCAN_CROSS_CHECK must be 'on' or 'off'.")
+    if environment == "production" and cross_check == "off":
+        raise StartupError("Refusing to start in production with SCAN_CROSS_CHECK=off.")
     if storage_adapter == "azure":
         store = AzureBlobStore.from_settings(environment)
-        return Ports(identity=identity, storage=store, scan=AzureScanReader(store))
+        log = AzureScanLog.from_settings() if cross_check == "on" else None
+        return Ports(identity=identity, storage=store, scan=AzureScanReader(store), scan_log=log)
 
     fakes = _fake_storage()
     fake_store = fakes.FakeBlobStore()
-    return Ports(identity=identity, storage=fake_store, scan=fakes.FakeScanReader(fake_store))
+    fake_log = fakes.FakeScanLog(fake_store) if cross_check == "on" else None
+    return Ports(identity=identity, storage=fake_store, scan=fakes.FakeScanReader(fake_store), scan_log=fake_log)

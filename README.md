@@ -170,3 +170,12 @@ Real Knox (needed before real pilot users) and Azure adapters (stories 07, 10), 
 5. **Settings > Networking > Generate Domain**. Open `https://<domain>/docs` to try the API; in Insomnia set `base_url` to the same domain.
 
 Tokens come from `python -m app.issue_token` with the same secret. Share a demo token only with people who should use the demo.
+
+## Scan log cross-check
+
+The Defender tags can be forged by anyone who can write tags, so a file becomes `CLEAN` only when Defender's own log in
+Log Analytics (table `StorageMalwareScanningResults`) also says clean for the same blob and ETag. The service reads it with
+the `Log Analytics Reader` role on the workspace. Settings: `SCAN_CROSS_CHECK` (`on` by default, `off` only for local runs,
+refused in production), `SCAN_LOG_WORKSPACE_ID` (the workspace id, a GUID: output `logAnalyticsCustomerId` of the Bicep),
+`SCAN_LOG_LOOKBACK_DAYS` (14). The workspace keeps 90 days (`logRetentionDays`). Log rows can arrive a little after the tag;
+the file simply stays `PENDING_SCAN` until then. Locally the fake adapters include a fake log, so nothing changes in the demo.

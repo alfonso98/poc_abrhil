@@ -63,6 +63,11 @@ param postgresDelegatedSubnetId string = ''
 param postgresPrivateDnsZoneId string = ''
 
 @description('Monthly budget for the resource group in the billing currency.')
+@description('How long the workspace keeps scan results and blob logs. The service looks back SCAN_LOG_LOOKBACK_DAYS (14) only.')
+@minValue(30)
+@maxValue(730)
+param logRetentionDays int = 90
+
 param monthlyBudgetAmount int = 300
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
@@ -123,7 +128,7 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   location: location
   properties: {
     sku: { name: 'PerGB2018' }
-    retentionInDays: 180
+    retentionInDays: logRetentionDays
   }
 }
 
@@ -225,6 +230,18 @@ resource blobRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01'
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: blobRole.id
+  }
+}
+
+// The service reads Defender's scan log to confirm a clean tag (the tags can be forged by anyone with tag-write, the log
+// cannot). Built-in "Log Analytics Reader" on the workspace only: read, no write, no other resource.
+resource logReaderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(logs.id, identity.id, '73c42c96-874c-492b-b04d-ab87d138a893')
+  scope: logs
+  properties: {
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')
   }
 }
 
@@ -332,4 +349,6 @@ output quarantineContainer string = quarantine.name
 output identityClientId string = identity.properties.clientId
 output identityPrincipalId string = identity.properties.principalId
 output logAnalyticsWorkspaceId string = logs.id
+// the id the service needs in SCAN_LOG_WORKSPACE_ID (a GUID, not the resource id)
+output logAnalyticsCustomerId string = logs.properties.customerId
 output postgresHost string = postgres.properties.fullyQualifiedDomainName

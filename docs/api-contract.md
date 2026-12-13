@@ -71,11 +71,15 @@ Only `CLEAN` is usable. No role changes that. `reason` is a stable code (`OK`, `
 
 | Scanner says | Result |
 |---|---|
-| `No threats found`, newer than the last write | `CLEAN` (also if it arrives late, from `SCAN_REVIEW_REQUIRED`) |
+| `No threats found`, newer than the last write, **and** the scan log has a clean row for the same blob and ETag | `CLEAN` (also if it arrives late, from `SCAN_REVIEW_REQUIRED`) |
+| `No threats found` but the log has no row yet | waits; after the wait `SCAN_REVIEW_REQUIRED` (`SCAN_LOG_MISSING`) |
+| `No threats found` but the log says malicious | `MALICIOUS`, content deleted, incident recorded (forged tag) |
+| `No threats found` but the log says something else | `SCAN_REVIEW_REQUIRED` (`SCAN_SOURCES_DISAGREE`), incident recorded |
+| no usable tag, but the log says malicious | `MALICIOUS`, content deleted, incident recorded (a deleted tag cannot hide malware) |
 | `Malicious` | `MALICIOUS`, content deleted (also late) |
 | `SAM259210` (password protected) | `REJECTED` / `ENCRYPTED_ARCHIVE`, content deleted |
 | any other `SAMxxxxxx` code, or a text we have never seen | waits, then `SCAN_REVIEW_REQUIRED` (`SCAN_NOT_COMPLETED`); never clean |
 | nothing, wait (`SCAN_WAIT_SECONDS`, default 120 s) over | `SCAN_REVIEW_REQUIRED` (`SCAN_TIMEOUT`) |
 | a verdict older than the blob's last write | ignored, same as no verdict |
 | content changed or missing (ETag differs) | `SCAN_REVIEW_REQUIRED` (`CONTENT_MISMATCH`), also from `CLEAN` |
-| storage cannot be reached | nothing changes; the next poll tries again |
+| storage or the scan log cannot be reached | nothing changes; the next poll tries again. A clean tag is never accepted without the log while the check is on |

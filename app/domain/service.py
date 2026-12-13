@@ -42,7 +42,7 @@ def audit(
     db.add(
         AuditLog(
             tenant_id=tenant_id,
-            file_id=file_id,
+            file_id=file_id if file_id is None or len(file_id) <= 36 else None,  # ids come from callers: never overflow
             actor_id=ident.user_id if ident else "system",
             action=action,
             result=result,
@@ -125,6 +125,12 @@ def _transition(
 
 
 def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> FileRecord:
+    return sync_status_checked(db, f, ports, correlation_id)[0]
+
+
+def sync_status_checked(
+    db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None
+) -> tuple[FileRecord, bool]:
     """Status sync (plan: 'Scan and status flow'). Called by status, verify and the reconcile job.
 
     Transitions (each is a conditional update on `revision`, so two replicas make it once):
@@ -141,36 +147,38 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
       tag clean + no log row, wait over       -> SCAN_REVIEW_REQUIRED (SCAN_LOG_MISSING); log unreadable -> no change
       no usable tag + log malicious           -> MALICIOUS (incident); the tag cannot hide malware
     A storage outage changes nothing: it is not a verdict and not a content change.
+    Returns the file and whether every source this file needs could be read. False means "could not confirm right now":
+    the state is unchanged, and a consumer must not treat a CLEAN file as confirmed (verify, story 13).
     """
     waiting = f.state in (FileState.PENDING_SCAN.value, FileState.SCAN_REVIEW_REQUIRED.value)
     if not waiting and f.state != FileState.CLEAN.value:
-        return f
+        return f, True
 
     try:
         props = ports.storage.get_properties(f.blob_path)
     except StorageError as e:
         log.warning("storage unreachable while checking file %s: %s", f.id, type(e).__name__)
-        return f
+        return f, False
     if props is None or props.etag != f.etag:
         # content missing or changed since upload: block, log incident
         audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", "ETAG_MISMATCH", correlation_id)
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "CONTENT_MISMATCH", None, correlation_id)
-        return f
+        return f, True
     if not waiting:
-        return f  # CLEAN and untouched
+        return f, True  # CLEAN and untouched
 
     try:
         result = ports.scan.get_scan_result(f.blob_path)
     except StorageError as e:
         log.warning("scan result unreadable for file %s: %s", f.id, type(e).__name__)
-        return f
+        return f, False
     if result is not None and is_stale(result, props.last_modified):
         result = None  # verdict about an older version of the blob: same as no verdict yet
 
     # Second source: Defender's own log, for exactly the blob version we stored. None = not asked or unreachable.
     entries = _log_entries(ports, f) if ports.scan_log is not None else None
     if ports.scan_log is not None and entries is None and result is not None and result.verdict == Verdict.CLEAN:
-        return f  # clean tag but the log cannot be read: wait, never decide on the tag alone
+        return f, False  # clean tag but the log cannot be read: wait, never decide on the tag alone
     seen = {e.result.verdict for e in entries or []}
 
     if result is not None and result.verdict == Verdict.CLEAN:
@@ -199,7 +207,7 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
         # wait expired: blocked, never deleted automatically, a late result can still resolve it (VA-12)
         reason = "SCAN_TIMEOUT" if result is None else "SCAN_NOT_COMPLETED"  # scanner answered, but with no verdict
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, reason, result.label if result else None, correlation_id)
-    return f
+    return f, True
 
 
 def _wait_is_over(f: FileRecord) -> bool:

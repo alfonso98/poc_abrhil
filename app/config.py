@@ -55,6 +55,8 @@ BLOCKED_INNER_EXTENSIONS = {
     ".jar", ".sh", ".lnk", ".hta", ".cpl", ".reg", ".apk",
 }  # fmt: skip
 MAX_VERIFY_REFS = int(os.getenv("MAX_VERIFY_REFS", "100"))  # Q12, configurable
+# How many files verify checks at the same time (each check is a storage call, and a scan log call when it is on)
+VERIFY_WORKERS = int(os.getenv("VERIFY_WORKERS", "8"))
 
 # Mock Defender timing (real values come from the Defender spike, Q5)
 MOCK_SCAN_DELAY_SECONDS = float(os.getenv("MOCK_SCAN_DELAY_SECONDS", "8"))

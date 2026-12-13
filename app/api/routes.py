@@ -18,6 +18,7 @@ from app.domain.ports import Ports, StorageError
 
 from .deps import current_identity, get_ports
 from .openapi import error_responses
+from .verify_batch import check_files
 
 router = APIRouter(prefix="/api/v1/files", tags=["files"])
 
@@ -153,18 +154,30 @@ def verify(
         raise ApiError("VERIFY_EMPTY")
     if len(ids) > config.MAX_VERIFY_REFS:
         raise ApiError("VERIFY_TOO_MANY", max=config.MAX_VERIFY_REFS)
+    corr = str(uuid.uuid4())
     scope = grants.scope_for(db, ident)
     rows = {
         f.id: f
         for f in db.scalars(select(FileRecord).where(FileRecord.tenant_id == ident.tenant_id, FileRecord.id.in_(ids)))
     }
+    allowed = [f for f in rows.values() if service.can_access(ident, f, scope)]
+    checked = check_files(allowed, ports, corr)
     out: list[VerifyItem] = []
     for fid in ids:
         f = rows.get(fid)
-        if f is None or not service.can_access(ident, f, scope):
+        if f is None or fid not in checked:
+            # not there, or not yours to see: the caller cannot tell which. Each one is recorded.
+            service.audit(db, ident, ident.tenant_id, fid, "ACCESS", "denied", "verify", corr)
             out.append(VerifyItem(file_id=fid, state="UNKNOWN", usable=False, reason="FILE_NOT_FOUND"))
             continue
-        out.append(VerifyItem(**_status(service.sync_status(db, f, ports)).model_dump()))
+        current, confirmed = checked[fid]
+        item = _status(current)
+        if current.state == FileState.CLEAN.value and not confirmed:
+            # Could not check the content right now (storage or scan log unreachable). A consumer is about to confirm
+            # a business record on this answer, so "probably still fine" is not good enough.
+            item = StatusOut(file_id=fid, state=FileState.CLEAN, usable=False, reason="STORAGE_UNAVAILABLE")
+        out.append(VerifyItem(**item.model_dump()))
+    db.commit()
     return VerifyOut(all_usable=all(o.usable for o in out), files=out)
 
 

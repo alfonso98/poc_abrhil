@@ -111,3 +111,16 @@ Only `CLEAN` is usable. No role changes that. `reason` is a stable code (`OK`, `
 - Always `application/octet-stream`, `Content-Disposition: attachment` (plain ASCII name plus `filename*=UTF-8''...`),
   `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. The content type the client declared at upload is not trusted.
 - Every download is audited.
+
+## Batch verify (story 13)
+
+`POST /api/v1/files/verify` with up to 100 `file_ids` (`MAX_VERIFY_REFS`). It answers once per distinct id, in the order first
+seen, plus `all_usable`. This is the call a consumer backend makes before it confirms a business record.
+
+- Files that are not `CLEAN` yet are synced, and `CLEAN` files are checked for changed content, a few at a time
+  (`VERIFY_WORKERS`, default 8), so 100 files do not take 100 round trips one after another.
+- A file that does not exist and a file you may not open both come back as `UNKNOWN` / `FILE_NOT_FOUND`. Each is audited.
+- If the content of a `CLEAN` file cannot be checked right now (storage or the scan log unreachable), it is reported as
+  `usable: false`, `reason: STORAGE_UNAVAILABLE`, and `all_usable` is false. Nothing is changed; call again in a minute.
+  The single-file `status` endpoint does not do this: it reports the stored state, because it is informational, not a gate.
+- One file failing never fails the call for the others.

@@ -12,13 +12,15 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.domain import service
 from app.domain.models import AuditLog, DeletionState, FileRecord, FileState, new_id, utcnow
-from app.domain.ports import BlobProps, Ports, StorageError
+from app.domain.ports import BlobProps, Ports, ScanLogError, StorageError
 from app.domain.scan import (
     RESULT_TAG,
     TIME_TAG,
+    ScanLogEntry,
     ScanResult,
     Verdict,
     is_stale,
+    normalize_etag,
     parse_scan_tags,
 )
 
@@ -89,6 +91,15 @@ class Script:
         self.down = False
         self.deleted: list[str] = []
         self.delete_fails = False
+        self.log_on = False  # story 10 cross-check: off for the tag-only tests, on in test_scan_log.py
+        self.log: list[ScanLogEntry] = []
+        self.log_down = False
+
+    # scan log
+    def find_scans(self, blob_path: str, etag: str) -> list[ScanLogEntry]:
+        if self.log_down:
+            raise ScanLogError("503")
+        return [e for e in self.log if e.etag == normalize_etag(etag)]
 
     # storage
     def get_properties(self, path: str) -> BlobProps | None:
@@ -109,7 +120,9 @@ class Script:
 
     @property
     def ports(self) -> Ports:
-        return Ports(identity=cast(Any, None), storage=cast(Any, self), scan=self)
+        return Ports(
+            identity=cast(Any, None), storage=cast(Any, self), scan=self, scan_log=self if self.log_on else None
+        )
 
 
 def verdict(kind: str, at: datetime | None = None) -> ScanResult:

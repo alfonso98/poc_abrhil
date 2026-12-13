@@ -12,8 +12,8 @@ from app import config
 from .errors import ApiError
 from .identity import Identity
 from .models import AuditLog, DeletionState, FileRecord, FileState, utcnow
-from .ports import Ports, StorageError
-from .scan import Verdict, is_stale
+from .ports import Ports, ScanLogError, StorageError
+from .scan import ScanLogEntry, Verdict, is_stale
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +131,11 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
       PENDING_SCAN, no usable verdict, wait over -> SCAN_REVIEW_REQUIRED (SCAN_TIMEOUT / SCAN_NOT_COMPLETED)
       CLEAN + content changed or gone         -> SCAN_REVIEW_REQUIRED (CONTENT_MISMATCH)
     "waiting" = PENDING_SCAN or SCAN_REVIEW_REQUIRED.
+    With the scan log on, "fresh No threats found" also needs a log row for this blob and ETag saying clean:
+      tag clean + log clean                   -> CLEAN
+      tag clean + log malicious               -> MALICIOUS (incident); other or mixed rows -> SCAN_REVIEW_REQUIRED
+      tag clean + no log row, wait over       -> SCAN_REVIEW_REQUIRED (SCAN_LOG_MISSING); log unreadable -> no change
+      no usable tag + log malicious           -> MALICIOUS (incident); the tag cannot hide malware
     A storage outage changes nothing: it is not a verdict and not a content change.
     """
     waiting = f.state in (FileState.PENDING_SCAN.value, FileState.SCAN_REVIEW_REQUIRED.value)
@@ -158,21 +163,65 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
     if result is not None and is_stale(result, props.last_modified):
         result = None  # verdict about an older version of the blob: same as no verdict yet
 
+    # Second source: Defender's own log, for exactly the blob version we stored. None = not asked or unreachable.
+    entries = _log_entries(ports, f) if ports.scan_log is not None else None
+    if ports.scan_log is not None and entries is None and result is not None and result.verdict == Verdict.CLEAN:
+        return f  # clean tag but the log cannot be read: wait, never decide on the tag alone
+    seen = {e.result.verdict for e in entries or []}
+
     if result is not None and result.verdict == Verdict.CLEAN:
-        _transition(db, f, FileState.CLEAN, "OK", result.label, correlation_id)
+        if ports.scan_log is None or seen == {Verdict.CLEAN}:
+            _transition(db, f, FileState.CLEAN, "OK", result.label, correlation_id)
+        elif Verdict.MALICIOUS in seen:
+            _incident(db, f, "SCAN_SOURCES_DISAGREE", "tag clean, log malicious", correlation_id)
+            _block(db, f, ports, FileState.MALICIOUS, "FILE_REJECTED", "MALICIOUS(log)", correlation_id)
+        elif seen:  # a log row that is neither clean nor malicious, or rows that contradict each other
+            _incident(db, f, "SCAN_SOURCES_DISAGREE", "tag clean, log " + "/".join(sorted(seen)), correlation_id)
+            _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "SCAN_SOURCES_DISAGREE", result.label, correlation_id)
+        elif _wait_is_over(f):
+            _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "SCAN_LOG_MISSING", result.label, correlation_id)
+        # else: the log row has not arrived yet, keep waiting
     elif result is not None and result.verdict == Verdict.MALICIOUS:
-        if _transition(db, f, FileState.MALICIOUS, "FILE_REJECTED", result.label, correlation_id, delete=True):
-            delete_content(db, f, ports, correlation_id)
+        if Verdict.CLEAN in seen:
+            _incident(db, f, "SCAN_SOURCES_DISAGREE", "tag malicious, log clean", correlation_id)
+        _block(db, f, ports, FileState.MALICIOUS, "FILE_REJECTED", result.label, correlation_id)
     elif result is not None and result.verdict == Verdict.ENCRYPTED_ARCHIVE:
-        if _transition(db, f, FileState.REJECTED, "ENCRYPTED_ARCHIVE", result.label, correlation_id, delete=True):
-            delete_content(db, f, ports, correlation_id)
-    elif f.state == FileState.PENDING_SCAN.value and f.scan_deadline_at and utcnow() > f.scan_deadline_at:
+        _block(db, f, ports, FileState.REJECTED, "ENCRYPTED_ARCHIVE", result.label, correlation_id)
+    elif Verdict.MALICIOUS in seen:
+        # no usable tag (missing, deleted or stale) but the log says malicious: the log wins, tags cannot hide malware
+        _incident(db, f, "SCAN_SOURCES_DISAGREE", "no usable tag, log malicious", correlation_id)
+        _block(db, f, ports, FileState.MALICIOUS, "FILE_REJECTED", "MALICIOUS(log)", correlation_id)
+    elif f.state == FileState.PENDING_SCAN.value and _wait_is_over(f):
         # wait expired: blocked, never deleted automatically, a late result can still resolve it (VA-12)
-        reason = (
-            "SCAN_TIMEOUT" if result is None else "SCAN_NOT_COMPLETED"
-        )  # the scanner answered, but not with a verdict
+        reason = "SCAN_TIMEOUT" if result is None else "SCAN_NOT_COMPLETED"  # scanner answered, but with no verdict
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, reason, result.label if result else None, correlation_id)
     return f
+
+
+def _wait_is_over(f: FileRecord) -> bool:
+    return bool(f.state == FileState.PENDING_SCAN.value and f.scan_deadline_at and utcnow() > f.scan_deadline_at)
+
+
+def _log_entries(ports: Ports, f: FileRecord) -> list[ScanLogEntry] | None:
+    assert ports.scan_log is not None and f.etag is not None
+    try:
+        return ports.scan_log.find_scans(f.blob_path, f.etag)
+    except ScanLogError as e:
+        log.warning("scan log unreadable for file %s: %s", f.id, type(e).__name__)
+        return None
+
+
+def _incident(db: Session, f: FileRecord, code: str, detail: str, correlation_id: str | None) -> None:
+    audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", f"{code}: {detail}", correlation_id)
+    db.commit()
+
+
+def _block(
+    db: Session, f: FileRecord, ports: Ports, state: FileState, reason: str, label: str, correlation_id: str | None
+) -> None:
+    """Final blocked state, and the content goes away."""
+    if _transition(db, f, state, reason, label, correlation_id, delete=True):
+        delete_content(db, f, ports, correlation_id)
 
 
 def delete_content(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> None:

@@ -73,3 +73,21 @@ def test_workload_identity_is_bound_to_one_service_account() -> None:
     fed = _block(BICEP, "resource federation")
     assert "system:serviceaccount:${aksNamespace}:${serviceAccountName}" in fed
     assert "api://AzureADTokenExchange" in fed
+
+
+def test_the_service_can_read_the_scan_log_but_not_write_to_it() -> None:
+    reader = _block(BICEP, "resource logReaderAssignment")
+    assert "scope: logs" in reader  # the workspace only, not the resource group
+    assert "73c42c96-874c-492b-b04d-ab87d138a893" in reader  # built-in Log Analytics Reader
+    assert "identity.properties.principalId" in reader
+    # no write-capable Log Analytics or Monitoring role is given to anyone
+    for role in (
+        "92aaf0da-9dab-42b6-94a3-d43ce8d16293",
+        "749f88d5-cbae-40b8-bcfc-e573ddc772fa",
+    ):  # Log Analytics Contributor, Monitoring Contributor
+        assert role not in BICEP
+
+
+def test_log_retention_is_90_days_by_default_and_the_workspace_uses_it() -> None:
+    assert re.search(r"param logRetentionDays int = 90", BICEP)
+    assert "retentionInDays: logRetentionDays" in _block(BICEP, "resource logs ")

@@ -79,3 +79,9 @@ AZURE_STORAGE_ACCOUNT_URL = os.getenv("AZURE_STORAGE_ACCOUNT_URL")  # https://<a
 AZURE_STORAGE_CONTAINER = os.getenv("AZURE_STORAGE_CONTAINER", "quarantine")
 # workload_identity (AKS) | default (developer login via az/VS Code) | emulator (Azurite only, refused in production)
 AZURE_AUTH = os.getenv("AZURE_AUTH", "workload_identity")
+
+# Scan log cross-check (story 10). A file becomes CLEAN only when Defender's own log agrees with the tag, for the
+# same blob version. Real adapters need the workspace id; "off" is for local runs and is refused in production.
+SCAN_CROSS_CHECK = os.getenv("SCAN_CROSS_CHECK", "on")  # on | off
+SCAN_LOG_WORKSPACE_ID = os.getenv("SCAN_LOG_WORKSPACE_ID")  # workspace id (GUID), not the Azure resource id
+SCAN_LOG_LOOKBACK_DAYS = int(os.getenv("SCAN_LOG_LOOKBACK_DAYS", "14"))  # the workspace keeps 90 days (infra)

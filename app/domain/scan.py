@@ -80,3 +80,40 @@ def is_stale(result: ScanResult, blob_last_modified: datetime | None) -> bool:
         return True
     # tag times have one-second resolution: compare at that resolution
     return result.scanned_at < blob_last_modified.replace(microsecond=0)
+
+
+# ------------------------------------------------------------------------------------------------ the scan log
+# Second evidence source (decision after the Dec 2026 spike). Defender also writes every scan to a Log Analytics table
+# (StorageMalwareScanningResults). Unlike the tags, nobody holding tag-write can change it, and each row names the exact
+# blob version it scanned (BlobEtag), so a verdict can be tied to the content we stored at upload.
+
+
+@dataclass(frozen=True)
+class ScanLogEntry:
+    result: ScanResult
+    etag: str  # normalized, see `normalize_etag`
+
+
+def normalize_etag(raw: str) -> str:
+    """Blob ETags come back quoted from the SDK and unquoted in the log: compare them without quotes, in lower case."""
+    return raw.strip().strip('"').lower()
+
+
+_LOG_RESULTS = {"no threats found": Verdict.CLEAN, "malicious": Verdict.MALICIOUS}
+
+
+def parse_log_row(result_type: str, details: str | None, etag: str, finished_at: datetime | None) -> ScanLogEntry:
+    """One row of the log. `Error` rows carry the SAM code inside a small JSON text in ScanResultDetails."""
+    kind = _LOG_RESULTS.get(result_type.strip().lower())
+    if kind is not None:
+        result = ScanResult(kind, None, finished_at)
+    else:
+        m = re.search(r"(SAM\d+)", details or "")
+        code = m.group(1) if m else None
+        if code == ENCRYPTED_CODE:
+            result = ScanResult(Verdict.ENCRYPTED_ARCHIVE, code, finished_at)
+        elif code:
+            result = ScanResult(Verdict.NOT_SCANNED, code, finished_at)
+        else:
+            result = ScanResult(Verdict.UNKNOWN, None, finished_at)
+    return ScanLogEntry(result, normalize_etag(etag))

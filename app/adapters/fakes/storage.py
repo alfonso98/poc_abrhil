@@ -20,7 +20,15 @@ from typing import BinaryIO
 
 from app.config import BLOB_ROOT, MOCK_SCAN_DELAY_SECONDS
 from app.domain.ports import BlobProps, LimitExceeded
-from app.domain.scan import RESULT_TAG, TIME_TAG, ScanResult, parse_scan_tags
+from app.domain.scan import (
+    RESULT_TAG,
+    TIME_TAG,
+    ScanLogEntry,
+    ScanResult,
+    normalize_etag,
+    parse_log_row,
+    parse_scan_tags,
+)
 
 EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 CHUNK = 1024 * 1024
@@ -114,3 +122,27 @@ class FakeScanReader:
             return None
         scanned = datetime.fromtimestamp(tags["ready_at"], UTC).strftime("%Y-%m-%d %H:%M:%SZ")
         return parse_scan_tags({RESULT_TAG: tags["verdict"], TIME_TAG: scanned})
+
+
+class FakeScanLog:
+    """Stands in for the Log Analytics table: one row per scan, for the blob version that was scanned."""
+
+    def __init__(self, store: FakeBlobStore) -> None:
+        self._store = store
+
+    def find_scans(self, blob_path: str, etag: str) -> list[ScanLogEntry]:
+        sidecar = self._store._sidecar(blob_path)
+        if not sidecar.exists():
+            return []
+        tags = json.loads(sidecar.read_text())
+        if (
+            tags["verdict"] is None
+            or time.time() < tags["ready_at"]
+            or normalize_etag(tags["etag"]) != normalize_etag(etag)
+        ):
+            return []
+        finished = datetime.fromtimestamp(tags["ready_at"], UTC)
+        text = tags["verdict"]
+        if text.startswith("SAM"):
+            return [parse_log_row("Error", f'{{"errorMessage":"{text}"}}', tags["etag"], finished)]
+        return [parse_log_row(text, None, tags["etag"], finished)]

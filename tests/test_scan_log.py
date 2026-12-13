@@ -15,6 +15,8 @@ from app.wiring import build_ports
 
 from .test_scan import OBSERVED, T0, Script, make, sync, verdict
 
+pytestmark = pytest.mark.usefixtures("database")
+
 # Rows copied from the real log (Dec 2026 spike)
 REAL_ENCRYPTED = (
     "Error",

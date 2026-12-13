@@ -24,7 +24,7 @@ def main() -> None:
     elif mode == "reconcile":
         from .reconcile import main as reconcile_main
 
-        reconcile_main()
+        reconcile_main([])  # settings come from the environment; the exit code tells the CronJob how the pass went
     elif mode == "migrate":
         from .migrate import main as migrate_main
 

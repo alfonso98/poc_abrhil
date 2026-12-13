@@ -65,7 +65,7 @@ def test_running_the_migration_twice_changes_nothing(fresh_db: str) -> None:
     upgrade(url=fresh_db)
     first = _version(fresh_db)
     upgrade(url=fresh_db)
-    assert _version(fresh_db) == first == ["0002"]
+    assert _version(fresh_db) == first == ["0003"]
 
 
 def test_two_migration_jobs_starting_together_both_succeed(fresh_db: str) -> None:
@@ -79,7 +79,7 @@ def test_two_migration_jobs_starting_together_both_succeed(fresh_db: str) -> Non
     ]
     outputs = [job.communicate(timeout=60)[0] for job in jobs]
     assert [job.returncode for job in jobs] == [0, 0], outputs
-    assert _version(fresh_db) == ["0002"]
+    assert _version(fresh_db) == ["0003"]
 
 
 def test_downgrade_to_base_and_upgrade_again(fresh_db: str) -> None:
@@ -91,7 +91,7 @@ def test_downgrade_to_base_and_upgrade_again(fresh_db: str) -> None:
     finally:
         engine.dispose()
     upgrade(url=fresh_db)
-    assert _version(fresh_db) == ["0002"]
+    assert _version(fresh_db) == ["0003"]
 
 
 def test_models_and_migrations_agree(fresh_db: str) -> None:

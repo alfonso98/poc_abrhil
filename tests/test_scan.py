@@ -26,6 +26,8 @@ from app.domain.scan import (
 
 from .helpers import ANA, status, upload, wait_for_state
 
+pytestmark = pytest.mark.usefixtures("database")  # a migrated PostgreSQL, whichever test file runs first
+
 # Real tag values observed in the Defender spike (2026-12-06)
 OBSERVED = {
     "clean": {RESULT_TAG: "No threats found", TIME_TAG: "2026-12-06 23:56:29Z"},

@@ -254,34 +254,96 @@ def delete_content(db: Session, f: FileRecord, ports: Ports, correlation_id: str
     db.commit()
 
 
-def reconcile(db: Session, ports: Ports, batch: int = 100) -> dict[str, int]:
-    """What the CronJob does every 5 minutes (US-11). Same sync routine as the status call."""
-    synced = failed_uploads = deletes = 0
-    pending = db.scalars(
-        select(FileRecord)
-        .where(FileRecord.state == FileState.PENDING_SCAN.value)
-        .order_by(FileRecord.created_at)
-        .limit(batch)
+def _mark_checked(db: Session, file_id: str) -> None:
+    """Remember that reconcile looked at this file, so the next batch starts with the ones it has not seen for longest.
+
+    `updated_at` is set to itself on purpose: a look is not a change, and stale-upload detection reads updated_at.
+    """
+    try:
+        db.execute(
+            update(FileRecord)
+            .where(FileRecord.id == file_id)
+            .values(last_checked_at=utcnow(), updated_at=FileRecord.updated_at)
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("reconcile could not record the check of file %s", file_id)
+
+
+def _oldest_checked_first(q: Any) -> Any:
+    return q.order_by(FileRecord.last_checked_at.asc().nulls_first(), FileRecord.created_at)
+
+
+def reconcile(db: Session, ports: Ports, batch: int = 100, tenant_id: str | None = None) -> dict[str, int]:
+    """What the CronJob runs every 5 minutes (US-11): the same sync as the status call, without anyone asking.
+
+    - PENDING_SCAN and SCAN_REVIEW_REQUIRED files are synced, so a late verdict resolves a file with no API call.
+      Files in review are checked but never deleted by this job: a person decides what happens to them.
+    - Uploads stuck in UPLOADING longer than UPLOAD_TIMEOUT_SECONDS are failed and their bytes removed.
+    - Deletes that did not work earlier (MALICIOUS, REJECTED, UPLOAD_FAILED files) are retried.
+    Each list is cut at `batch` and taken oldest-checked first, so a backlog bigger than one batch is covered over
+    several runs. One file failing never stops the rest: it is logged, counted in `errors`, and the run goes on.
+    `tenant_id` limits the run to one tenant (operations and tests).
+    """
+    counts = {"synced": 0, "uploads_failed": 0, "deletes_retried": 0, "errors": 0}
+
+    def scoped(q: Any) -> Any:
+        return q.where(FileRecord.tenant_id == tenant_id) if tenant_id else q
+
+    def guarded(f: FileRecord, work: Any) -> bool:
+        try:
+            work(f)
+            return True
+        except Exception as e:
+            db.rollback()
+            counts["errors"] += 1
+            log.error("reconcile failed on file %s: %s", f.id, type(e).__name__)
+            return False
+        finally:
+            _mark_checked(db, f.id)
+
+    waiting = db.scalars(
+        _oldest_checked_first(
+            scoped(
+                select(FileRecord)
+                .where(FileRecord.state.in_([FileState.PENDING_SCAN.value, FileState.SCAN_REVIEW_REQUIRED.value]))
+                .limit(batch)
+            )
+        )
     ).all()
-    for f in pending:
-        sync_status(db, f, ports)
-        synced += 1
+    for f in waiting:
+        if guarded(f, lambda f: sync_status(db, f, ports)):
+            counts["synced"] += 1
+
     cutoff = utcnow() - timedelta(seconds=config.UPLOAD_TIMEOUT_SECONDS)
     stale = db.scalars(
-        select(FileRecord)
-        .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.updated_at < cutoff)
-        .limit(batch)
+        scoped(
+            select(FileRecord)
+            .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.updated_at < cutoff)
+            .order_by(FileRecord.updated_at)
+            .limit(batch)
+        )
     ).all()
-    for f in stale:
+
+    def fail_upload(f: FileRecord) -> None:
         if _transition(db, f, FileState.UPLOAD_FAILED, "UPLOAD_TIMEOUT", None, None, delete=True):
             delete_content(db, f, ports)
-            failed_uploads += 1
+            counts["uploads_failed"] += 1
+
+    for f in stale:
+        guarded(f, fail_upload)
+
     to_delete = db.scalars(
-        select(FileRecord)
-        .where(FileRecord.deletion_state.in_([DeletionState.PENDING.value, DeletionState.FAILED.value]))
-        .limit(batch)
+        _oldest_checked_first(
+            scoped(
+                select(FileRecord)
+                .where(FileRecord.deletion_state.in_([DeletionState.PENDING.value, DeletionState.FAILED.value]))
+                .limit(batch)
+            )
+        )
     ).all()
     for f in to_delete:
-        delete_content(db, f, ports)
-        deletes += 1
-    return {"synced": synced, "uploads_failed": failed_uploads, "deletes_retried": deletes}
+        if guarded(f, lambda f: delete_content(db, f, ports)):
+            counts["deletes_retried"] += 1
+    return counts

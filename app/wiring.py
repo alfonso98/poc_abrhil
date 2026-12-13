@@ -3,33 +3,40 @@
 Decision Q13 (second safeguard for the scan bypass): fake adapters are loaded by name, only outside
 production, and the production image is built without them. The service refuses to start in production
 with any adapter that is not a real one.
+
+Identity has no fake: the simplified `jwt` adapter (story 05) is real signed-token validation, and `knox` arrives
+when the Knox endpoint and documentation are available.
 """
 
 import importlib
-from collections.abc import Callable
 from typing import Any
 
 from . import config
+from .adapters.azure_blob import AzureBlobStore, AzureScanReader
+from .adapters.jwt_identity import LocalJwtIdentityProvider, check_secret
 from .domain.errors import StartupError
-from .domain.ports import Ports
+from .domain.ports import IdentityProvider, Ports
 
 FAKES_MODULE = "app.adapters.fakes"
+IDENTITY_ADAPTERS = ("jwt", "knox")
+STORAGE_ADAPTERS = ("fake", "azure")
+SCAN_ADAPTERS = ("fake", "azure")
 
 
-def _fakes() -> tuple[Any, Any]:
+def _fake_storage() -> Any:
     try:
-        identity = importlib.import_module(f"{FAKES_MODULE}.identity")
-        storage = importlib.import_module(f"{FAKES_MODULE}.storage")
+        return importlib.import_module(f"{FAKES_MODULE}.storage")
     except ImportError as exc:
         raise StartupError(
             "A fake adapter was requested, but the fakes package is not in this build. "
             "Set the adapters to a real implementation."
         ) from exc
-    return identity, storage
 
 
-def _real_adapter_missing(kind: str, story: str) -> StartupError:
-    return StartupError(f"{kind} adapter 'azure' is not implemented yet ({story}).")
+def _build_identity(name: str, environment: str) -> IdentityProvider:
+    if name == "knox":
+        raise StartupError("Identity adapter 'knox' is not implemented yet (waiting for the Knox endpoint and docs).")
+    return LocalJwtIdentityProvider(check_secret(config.IDENTITY_JWT_SECRET, production=environment == "production"))
 
 
 def build_ports(
@@ -38,29 +45,25 @@ def build_ports(
     storage_adapter: str = config.STORAGE_ADAPTER,
     scan_adapter: str = config.SCAN_ADAPTER,
 ) -> Ports:
-    chosen = {"identity": identity_adapter, "storage": storage_adapter, "scan": scan_adapter}
-    if environment == "production":
-        fake_kinds = [kind for kind, name in chosen.items() if name == "fake"]
-        if fake_kinds:
-            raise StartupError(f"Refusing to start in production with fake adapters: {', '.join(fake_kinds)}.")
-    for kind, name in chosen.items():
-        if name not in ("fake", "azure"):
-            raise StartupError(f"Unknown {kind} adapter '{name}'. Use 'fake' or 'azure'.")
+    allowed = {
+        "identity": (identity_adapter, IDENTITY_ADAPTERS),
+        "storage": (storage_adapter, STORAGE_ADAPTERS),
+        "scan": (scan_adapter, SCAN_ADAPTERS),
+    }
+    for kind, (name, options) in allowed.items():
+        if name not in options:
+            raise StartupError(f"Unknown {kind} adapter '{name}'. Use one of: {', '.join(options)}.")
+    fake_kinds = [kind for kind, (name, _) in allowed.items() if name == "fake"]
+    if environment == "production" and fake_kinds:
+        raise StartupError(f"Refusing to start in production with fake adapters: {', '.join(fake_kinds)}.")
 
-    builders: dict[str, Callable[[], Any]] = {}
-    if "fake" in chosen.values():
-        fake_identity, fake_storage = _fakes()
-        store = fake_storage.FakeBlobStore()
-        builders = {
-            "identity": fake_identity.FakeIdentityProvider,
-            "storage": lambda: store,
-            "scan": lambda: fake_storage.FakeScanReader(store),
-        }
-    stories = {"identity": "story 05", "storage": "story 07", "scan": "story 10"}
-    parts: dict[str, Any] = {}
-    for kind, name in chosen.items():
-        if name == "fake":
-            parts[kind] = builders[kind]()
-        else:
-            raise _real_adapter_missing(kind.capitalize(), stories[kind])
-    return Ports(identity=parts["identity"], storage=parts["storage"], scan=parts["scan"])
+    if storage_adapter != scan_adapter:
+        raise StartupError("The storage and scan adapters must both be 'fake' or both be 'azure'.")
+    identity = _build_identity(identity_adapter, environment)
+    if storage_adapter == "azure":
+        store = AzureBlobStore.from_settings(environment)
+        return Ports(identity=identity, storage=store, scan=AzureScanReader(store))
+
+    fakes = _fake_storage()
+    fake_store = fakes.FakeBlobStore()
+    return Ports(identity=identity, storage=fake_store, scan=fakes.FakeScanReader(fake_store))

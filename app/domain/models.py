@@ -45,6 +45,7 @@ class FileState(enum.StrEnum):
     MALICIOUS = "MALICIOUS"
     SCAN_REVIEW_REQUIRED = "SCAN_REVIEW_REQUIRED"
     UPLOAD_FAILED = "UPLOAD_FAILED"
+    REJECTED = "REJECTED"  # final: the file cannot be scanned and is not accepted (reason in state_reason)
 
 
 class DeletionState(enum.StrEnum):

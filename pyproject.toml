@@ -10,6 +10,9 @@ dependencies = [
   "python-multipart>=0.0.9",
   "psycopg[binary]>=3.2",
   "alembic>=1.20.1",
+  "pyjwt>=2.15.1",
+  "azure-storage-blob>=12.31.1",
+  "azure-identity>=1.27.1",
 ]
 
 [dependency-groups]
@@ -19,6 +22,10 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.13",
   "import-linter>=2.1",
+  "jsonschema>=4.26.0",
+  "types-jsonschema>=4.26.0.20261006",
+  "pyzipper>=0.4.0",
+  "py7zr>=1.1.4",
 ]
 
 [tool.ruff]
@@ -52,13 +59,15 @@ root_package = "app"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: api and adapters never import each other; both sit above the domain"
+name = "Layers: wiring sits above api and adapters, which never import each other; all sit above the domain"
 type = "layers"
 layers = [
   "app.__main__",
-  "app.main | app.reconcile | app.migrate",
+  "app.export_docs",
+  "app.main | app.reconcile | app.migrate | app.issue_token",
+  "app.wiring",
   "app.api | app.adapters",
-  "app.db | app.wiring",
+  "app.db",
   "app.domain",
   "app.config",
 ]
@@ -72,5 +81,5 @@ forbidden_modules = ["fastapi", "starlette", "uvicorn"]
 [[tool.importlinter.contracts]]
 name = "Production code never imports fake adapters directly (wiring loads them by name, dev only)"
 type = "forbidden"
-source_modules = ["app.__main__", "app.main", "app.reconcile", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config"]
+source_modules = ["app.__main__", "app.export_docs", "app.issue_token", "app.main", "app.reconcile", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config"]
 forbidden_modules = ["app.adapters.fakes"]

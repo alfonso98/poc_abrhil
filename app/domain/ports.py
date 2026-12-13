@@ -6,13 +6,23 @@ in `app.adapters.fakes`, which is never shipped to production (see `app.wiring`)
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import BinaryIO, Protocol
 
 from .identity import Identity
+from .scan import ScanResult
 
 
 class LimitExceeded(Exception):
     """Raised by a storage adapter when the stream is larger than the allowed size."""
+
+
+class StorageError(OSError):
+    """The storage service could not be reached or refused the call (outage, throttling, permissions).
+
+    Different from "the blob is not there" (None / FileNotFoundError): callers must never read an outage as a
+    content change.
+    """
 
 
 @dataclass(frozen=True)
@@ -20,6 +30,7 @@ class BlobProps:
     etag: str
     size: int
     sha256: str
+    last_modified: datetime | None = None  # when the content was last written (story 10: stale verdicts)
 
 
 class IdentityProvider(Protocol):
@@ -42,16 +53,15 @@ class BlobStore(Protocol):
         """Conditional read: None when the content no longer matches the registered ETag."""
         ...
 
-    def open_binary(self, blob_path: str) -> BinaryIO:
-        """Seekable read handle, used by the upload-time archive check (story 09 replaces it)."""
-        ...
-
     def delete(self, blob_path: str) -> None: ...
 
 
 class ScanResultReader(Protocol):
-    def get_scan_tag(self, blob_path: str) -> str | None:
-        """Raw verdict written by the scanner. None means no verdict yet."""
+    def get_scan_result(self, blob_path: str) -> ScanResult | None:
+        """The scanner's verdict in the service's own terms. None: no verdict yet (or the blob is gone).
+
+        Raises StorageError when the storage cannot be reached: that is not a verdict and not a missing one.
+        """
         ...
 
 

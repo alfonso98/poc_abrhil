@@ -1,5 +1,5 @@
-# Local environment: PostgreSQL + a migration job + the API with fake Knox, Blob and Defender adapters.
-# Two synthetic companies (acme, globex) come with the fake identity adapter; see README for tokens.
+# Local environment: PostgreSQL + a migration job + the API with signed-token identity and fake Blob and Defender adapters.
+# Issue a token with: docker compose run --rm api uv run --no-dev python -m app.issue_token --user ana --tenants acme
 #   docker compose up --build            # migrates, then the API on http://localhost:8000/docs
 #   docker compose up -d db              # only the database, for `uv run pytest` on your machine
 #   docker compose run --rm reconcile    # one reconcile pass (what the CronJob will run)
@@ -21,10 +21,21 @@ services:
       timeout: 3s
       retries: 20
 
+  # Storage emulator for trying the Azure Blob adapter locally (docker compose --profile azurite up -d azurite).
+  # Then run the API with STORAGE_ADAPTER=azure SCAN_ADAPTER=azure AZURE_AUTH=emulator
+  # AZURE_STORAGE_ACCOUNT_URL=http://localhost:10000/devstoreaccount1 (the emulator has no Defender: verdicts never arrive).
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    profiles: ["azurite"]
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--skipApiVersionCheck", "--location", "/data"]
+    ports:
+      - "10000:10000"
+
   migrate:
     build: .
     environment: &app-env
       ENVIRONMENT: local
+      IDENTITY_JWT_SECRET: dev-local-only-secret-not-for-production-0123456789
       DATABASE_URL: postgresql+psycopg://files:files@db:5432/files
       BLOB_ROOT: /data/blobs
       MOCK_SCAN_DELAY_SECONDS: "8"

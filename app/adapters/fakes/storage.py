@@ -6,6 +6,7 @@ read index tags (the verdict), conditional read on ETag, delete.
 Fake scan behaviour (so the demo is predictable):
 - content containing the EICAR test string  -> "Malicious"
 - file whose original name contains "stuck" -> no tag ever (shows SCAN_REVIEW_REQUIRED)
+- file whose original name contains "protected" -> "SAM259210: ... protected by password" (shows REJECTED)
 - everything else                           -> "No threats found" after MOCK_SCAN_DELAY_SECONDS
 """
 
@@ -13,14 +14,17 @@ import hashlib
 import json
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
 
 from app.config import BLOB_ROOT, MOCK_SCAN_DELAY_SECONDS
 from app.domain.ports import BlobProps, LimitExceeded
+from app.domain.scan import RESULT_TAG, TIME_TAG, ScanResult, parse_scan_tags
 
 EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 CHUNK = 1024 * 1024
+PASSWORD_VERDICT = "SAM259210: Scan failed - blob is protected by password."
 
 
 class FakeBlobStore:
@@ -59,6 +63,8 @@ class FakeBlobStore:
         content = path.read_bytes() if size <= 2 * CHUNK else head
         never_scan = "stuck" in original_name.lower()
         verdict = None if never_scan else ("Malicious" if EICAR in content else "No threats found")
+        if "protected" in original_name.lower() and not never_scan and verdict != "Malicious":
+            verdict = PASSWORD_VERDICT  # demo of an encrypted 7z/rar: the real scanner cannot open it
         sidecar = {"ready_at": time.time() + self.scan_delay_seconds, "verdict": verdict, "etag": etag}
         self._sidecar(blob_path).write_text(json.dumps(sidecar))
         return BlobProps(etag=etag, size=size, sha256=digest.hexdigest())
@@ -68,7 +74,12 @@ class FakeBlobStore:
         if not path.exists():
             return None
         tags = json.loads(self._sidecar(blob_path).read_text())
-        return BlobProps(etag=tags["etag"], size=path.stat().st_size, sha256="")
+        return BlobProps(
+            etag=tags["etag"],
+            size=path.stat().st_size,
+            sha256="",
+            last_modified=datetime.fromtimestamp(path.stat().st_mtime, UTC),
+        )
 
     def open_if_etag(self, blob_path: str, etag: str) -> Iterator[bytes] | None:
         props = self.get_properties(blob_path)
@@ -83,9 +94,6 @@ class FakeBlobStore:
 
         return gen()
 
-    def open_binary(self, blob_path: str) -> BinaryIO:
-        return open(self._path(blob_path), "rb")
-
     def delete(self, blob_path: str) -> None:
         self._path(blob_path).unlink(missing_ok=True)
         self._sidecar(blob_path).unlink(missing_ok=True)
@@ -97,12 +105,12 @@ class FakeScanReader:
     def __init__(self, store: FakeBlobStore) -> None:
         self._store = store
 
-    def get_scan_tag(self, blob_path: str) -> str | None:
+    def get_scan_result(self, blob_path: str) -> ScanResult | None:
         sidecar = self._store._sidecar(blob_path)
         if not sidecar.exists():
             return None
         tags = json.loads(sidecar.read_text())
         if tags["verdict"] is None or time.time() < tags["ready_at"]:
             return None
-        verdict: str = tags["verdict"]
-        return verdict
+        scanned = datetime.fromtimestamp(tags["ready_at"], UTC).strftime("%Y-%m-%d %H:%M:%SZ")
+        return parse_scan_tags({RESULT_TAG: tags["verdict"], TIME_TAG: scanned})

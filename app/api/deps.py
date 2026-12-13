@@ -18,7 +18,7 @@ def current_identity(
     x_tenant_id: str | None = Header(default=None),
 ) -> Identity:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise ApiError(401, "AUTH_MISSING_TOKEN", "Missing bearer token.")
+        raise ApiError("AUTH_MISSING_TOKEN")
     if not x_tenant_id:
-        raise ApiError(400, "TENANT_MISSING", "Missing x-tenant-id header.")
+        raise ApiError("TENANT_MISSING")
     return get_ports(request).identity.validate(authorization[7:].strip(), x_tenant_id)

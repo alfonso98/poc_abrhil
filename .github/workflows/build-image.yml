@@ -1,0 +1,37 @@
+name: Build image
+
+# Builds the production image (no fake adapters) and pushes it to the Azure container registry.
+# Needed because this subscription refuses ACR Tasks (`az acr build`). Run it by hand from the main branch:
+#   Actions > Build image > Run workflow.
+# Signs in with OIDC (nothing stored). The identity can only push to this one registry (AcrPush) and only
+# trusts runs from the main branch. Settings are repository VARIABLES, not secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID,
+# AZURE_SUBSCRIPTION_ID, ACR_NAME.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build without the fake adapters
+        run: docker build --build-arg INCLUDE_FAKES=false -t file-service:build .
+      - name: Fakes are absent
+        run: docker run --rm file-service:build sh -c '! test -e app/adapters/fakes'
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Push (tag = short commit hash, the tag deploy.sh expects)
+        run: |
+          az acr login --name "${{ vars.ACR_NAME }}"
+          TAG="$(git rev-parse --short HEAD)"
+          docker tag file-service:build "${{ vars.ACR_NAME }}.azurecr.io/file-service:$TAG"
+          docker push "${{ vars.ACR_NAME }}.azurecr.io/file-service:$TAG"
+          echo "Pushed file-service:$TAG"

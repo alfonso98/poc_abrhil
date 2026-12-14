@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: file-service-api
+  namespace: file-service
+spec:
+  replicas: 1 # minimum cost; raise to 2 or more (and the node count) before the pilot needs availability
+  selector:
+    matchLabels: { app: file-service-api }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels:
+        app: file-service-api
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: file-service
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 60 # lets an upload in flight finish
+      containers:
+        - name: api
+          image: "${IMAGE}"
+          command: ["/srv/.venv/bin/python", "-m", "app"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          env:
+            - { name: APP_MODE, value: "api" }
+            - { name: PORT, value: "8000" }
+          envFrom:
+            - configMapRef: { name: file-service-config }
+            - secretRef: { name: file-service-app } # DATABASE_URL and IDENTITY_JWT_SECRET only
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi }
+            limits: { memory: 768Mi, ephemeral-storage: 1Gi } # an upload can use up to ~100 MB of temporary disk
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: file-service-api
+  namespace: file-service
+spec:
+  selector: { app: file-service-api }
+  ports:
+    - { name: http, port: 80, targetPort: http }

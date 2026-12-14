@@ -105,7 +105,7 @@ Adding a change: edit the models, run `uv run alembic revision --autogenerate -m
 file, and commit both. A test fails if the models and migrations disagree.
 
 Useful settings: `MOCK_SCAN_DELAY_SECONDS` (default 8), `SCAN_WAIT_SECONDS` (default 120), `IDENTITY_JWT_SECRET`.
-Reconcile job (CronJob equivalent): `uv run python -m app.reconcile [--batch N] [--tenant ID]`. One pass: looks at files waiting for a scan (including `SCAN_REVIEW_REQUIRED`, never deleting those), fails uploads older than `UPLOAD_TIMEOUT_SECONDS`, retries failed deletions. Oldest-checked files go first, so a backlog bigger than `RECONCILE_BATCH` (default 100) is covered over several runs. A database lock stops two passes overlapping. Exit code 0 = fine, 1 = some file failed (the rest were still handled), 2 = the pass could not run. Tests: `uv run pytest` (they use a temporary database and fast fake scans; no server needed).
+Deploy to AKS: `deploy/deploy.sh` (see `docs/deployment-notes.md`). Reconcile job (CronJob equivalent): `uv run python -m app.reconcile [--batch N] [--tenant ID]`. One pass: looks at files waiting for a scan (including `SCAN_REVIEW_REQUIRED`, never deleting those), fails uploads older than `UPLOAD_TIMEOUT_SECONDS`, retries failed deletions. Oldest-checked files go first, so a backlog bigger than `RECONCILE_BATCH` (default 100) is covered over several runs. A database lock stops two passes overlapping. Exit code 0 = fine, 1 = some file failed (the rest were still handled), 2 = the pass could not run. Tests: `uv run pytest` (they use a temporary database and fast fake scans; no server needed).
 
 ## Identity (simplified until Knox)
 

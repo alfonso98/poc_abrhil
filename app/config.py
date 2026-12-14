@@ -21,6 +21,7 @@ DATABASE_URL = _psycopg_url(os.getenv("DATABASE_URL", "postgresql+psycopg://file
 MIGRATION_DATABASE_URL = _psycopg_url(os.getenv("MIGRATION_DATABASE_URL", DATABASE_URL))
 # Optional: after migrating, grant this role only what the API needs (no UPDATE or DELETE on audit_log).
 APP_DB_ROLE = os.getenv("APP_DB_ROLE")
+APP_DB_ROLE_PASSWORD = os.getenv("APP_DB_ROLE_PASSWORD")  # migrate job only: creates the role if it is missing
 DB_SCHEMA = "file_service"
 
 BLOB_ROOT = Path(os.getenv("BLOB_ROOT", "./data/blobs"))

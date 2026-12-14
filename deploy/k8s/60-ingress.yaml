@@ -1,0 +1,35 @@
+# Public address through the AKS managed NGINX (app routing add-on). No domain yet (decision D6): the address is the
+# Azure-provided DNS name  <INGRESS_DNS_LABEL>.<region>.cloudapp.azure.com  and the traffic is plain HTTP until a
+# domain and a certificate exist. HTTP is fine for a smoke test with fake tokens and NOT for real users.
+apiVersion: approuting.kubernetes.azure.com/v1alpha1
+kind: NginxIngressController
+metadata:
+  name: file-service
+spec:
+  ingressClassName: file-service.webapprouting.kubernetes.azure.com
+  controllerNamePrefix: file-service
+  loadBalancerAnnotations:
+    service.beta.kubernetes.io/azure-dns-label-name: "${INGRESS_DNS_LABEL}"
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: file-service
+  namespace: file-service
+  annotations:
+    # Must match the API's own body cap (see docs/deployment-notes.md): 100 MB file + multipart framing.
+    nginx.ingress.kubernetes.io/proxy-body-size: "101m"
+    # Above UPLOAD_TRANSFER_TIMEOUT_SECONDS (600).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "700"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "700"
+spec:
+  ingressClassName: file-service.webapprouting.kubernetes.azure.com
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: file-service-api
+                port: { number: 80 }

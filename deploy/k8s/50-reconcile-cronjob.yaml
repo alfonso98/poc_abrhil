@@ -1,0 +1,50 @@
+# Story 14 in production: one pass every 5 minutes, never two at once.
+# Exit code 0 = fine, 1 = some file failed (the rest were handled), 2 = the pass could not run: the Job shows as failed.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: file-service-reconcile
+  namespace: file-service
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid # a slow pass is never started a second time (the database lock is the second safeguard)
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # the next run is 5 minutes away; no hidden retries
+      activeDeadlineSeconds: 270 # a run that hangs is stopped before the next one is due
+      template:
+        metadata:
+          labels:
+            app: file-service-reconcile
+            azure.workload.identity/use: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: file-service
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: reconcile
+              image: "${IMAGE}"
+              command: ["/srv/.venv/bin/python", "-m", "app"]
+              env:
+                - { name: APP_MODE, value: "reconcile" }
+              envFrom:
+                - configMapRef: { name: file-service-config }
+                - secretRef: { name: file-service-app }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 384Mi }
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: { sizeLimit: 128Mi }

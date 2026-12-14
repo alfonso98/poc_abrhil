@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 
-from .config import APP_DB_ROLE, DB_SCHEMA, MIGRATION_DATABASE_URL
+from .config import APP_DB_ROLE, APP_DB_ROLE_PASSWORD, DB_SCHEMA, MIGRATION_DATABASE_URL
 
 ROOT = Path(__file__).resolve().parent.parent
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -31,6 +31,32 @@ def upgrade(revision: str = "head", url: str | None = None) -> None:
 
 def downgrade(revision: str = "base", url: str | None = None) -> None:
     command.downgrade(alembic_config(url), revision)
+
+
+def ensure_app_role(role: str, password: str, url: str = MIGRATION_DATABASE_URL) -> bool:
+    """Create the API's login role if it is missing, or reset its password if it exists. Returns True when created.
+
+    The statement is built by the database (`format` with %I and %L), so neither the name nor the password is ever
+    pasted into SQL by this code. The role gets no privileges here: `apply_app_role_grants` does that.
+    """
+    if not _IDENTIFIER.match(role):
+        raise ValueError(f"APP_DB_ROLE must be a plain identifier, got {role!r}")
+    if len(password) < 16:
+        raise ValueError("APP_DB_ROLE_PASSWORD must be at least 16 characters.")
+    engine = create_engine(url)
+    try:
+        with engine.begin() as conn:
+            exists = bool(conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).scalar())
+            verb = "ALTER" if exists else "CREATE"
+            options = "LOGIN PASSWORD %L" if exists else "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L"
+            statement = conn.execute(
+                text("SELECT format(:template, CAST(:r AS text), CAST(:p AS text))"),
+                {"template": f"{verb} ROLE %I {options}", "r": role, "p": password},
+            ).scalar_one()
+            conn.exec_driver_sql(statement.replace("%", "%%"))
+        return not exists
+    finally:
+        engine.dispose()
 
 
 def apply_app_role_grants(role: str, url: str = MIGRATION_DATABASE_URL) -> None:
@@ -66,6 +92,9 @@ def apply_app_role_grants(role: str, url: str = MIGRATION_DATABASE_URL) -> None:
 def main() -> None:
     upgrade()
     print("migrations: up to date")
+    if APP_DB_ROLE and APP_DB_ROLE_PASSWORD:
+        created = ensure_app_role(APP_DB_ROLE, APP_DB_ROLE_PASSWORD)
+        print(f"role: {'created' if created else 'password reset'} for {APP_DB_ROLE}")
     if APP_DB_ROLE:
         apply_app_role_grants(APP_DB_ROLE)
         print(f"grants: applied for role {APP_DB_ROLE}")

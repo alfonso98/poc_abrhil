@@ -1,0 +1,17 @@
+# Plain settings only. Passwords live in the Secrets created by deploy/deploy.sh, never in a file in this repository.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: file-service-config
+  namespace: file-service
+data:
+  ENVIRONMENT: "production"
+  IDENTITY_ADAPTER: "jwt"
+  STORAGE_ADAPTER: "azure"
+  SCAN_ADAPTER: "azure"
+  AZURE_AUTH: "workload_identity"
+  AZURE_STORAGE_ACCOUNT_URL: "${AZURE_STORAGE_ACCOUNT_URL}"
+  AZURE_STORAGE_CONTAINER: "${AZURE_STORAGE_CONTAINER}"
+  SCAN_CROSS_CHECK: "on"
+  SCAN_LOG_WORKSPACE_ID: "${SCAN_LOG_WORKSPACE_ID}"
+  APP_DB_ROLE: "${APP_DB_ROLE}"

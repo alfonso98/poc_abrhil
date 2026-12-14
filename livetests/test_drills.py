@@ -68,3 +68,48 @@ def test_the_reconcile_job_can_be_started_by_hand_and_finishes(api: Api) -> None
     )
     assert done.returncode == 0, done.stdout + done.stderr
     subprocess.run(["kubectl", "-n", "file-service", "delete", "job", name], timeout=60)
+
+
+def _set_uploads(value: str) -> None:
+    patch = f'{{"data":{{"UPLOADS_ENABLED":"{value}"}}}}'
+    subprocess.run(
+        ["kubectl", "-n", "file-service", "patch", "configmap", "file-service-config", "--type", "merge", "-p", patch],
+        check=True,
+        timeout=60,
+    )
+    subprocess.run(
+        ["kubectl", "-n", "file-service", "rollout", "restart", "deployment/file-service-api"], check=True, timeout=60
+    )
+    subprocess.run(
+        ["kubectl", "-n", "file-service", "rollout", "status", "deployment/file-service-api", "--timeout=240s"],
+        check=True,
+        timeout=300,
+    )
+
+
+@drills
+def test_rollback_rehearsal_new_uploads_stop_and_issued_files_keep_their_meaning(api: Api) -> None:
+    """The rehearsal required before go-live (story 20). Always switches uploads back on at the end."""
+    ok = api.upload(api.ana, "rehearsal.txt", b"issued before the rollback " + os.urandom(8).hex().encode())
+    ok_id = ok.json()["file_id"]
+    assert api.wait_for(api.ana, ok_id, {"CLEAN"})["state"] == "CLEAN"
+    from .conftest import EICAR
+
+    bad_id = api.upload(api.ana, "rehearsal-bad.txt", EICAR).json()["file_id"]
+    assert api.wait_for(api.ana, bad_id, {"MALICIOUS"})["state"] == "MALICIOUS"
+    _set_uploads("false")
+    try:
+        for _ in range(12):  # the new pod needs a moment to take traffic
+            refused = api.upload(api.ana, "after.txt", b"nope")
+            if refused.status_code == 503:
+                break
+            time.sleep(5)
+        assert refused.status_code == 503 and refused.json()["error"]["code"] == "UPLOADS_DISABLED"
+        assert api.download(api.ana, ok_id).status_code == 200  # issued reference still downloads
+        assert api.verify(api.ana, [ok_id]).json()["all_usable"] is True
+        assert api.download(api.ana, bad_id).status_code == 409  # unapproved stays blocked
+        assert api.status(api.other, ok_id).status_code == 404
+    finally:
+        _set_uploads("true")
+    again = api.upload(api.ana, "back.txt", b"uploads are back")
+    assert again.status_code == 202

@@ -186,3 +186,11 @@ def test_live_tests_are_never_collected_by_the_normal_run_and_skip_without_a_dep
     )
     assert out.returncode == 0, out.stdout[-400:]
     assert set(out.stdout.split("[")[0].strip()) == {"s"}, out.stdout[-400:]  # every test skipped, none ran
+
+
+def test_the_rollback_switch_is_in_the_config_map_and_documented() -> None:
+    cfg = (DEPLOY / "k8s" / "20-config.yaml").read_text(encoding="utf-8")
+    assert 'UPLOADS_ENABLED: "true"' in cfg  # on by default; turning it off is a deliberate act
+    doc = (DEPLOY.parent / "docs" / "pilot-launch.md").read_text(encoding="utf-8")
+    for needle in ("UPLOADS_ENABLED", "UPLOADS_DISABLED", "stay blocked", "Exit criteria", "Real Knox adapter"):
+        assert needle in doc, needle

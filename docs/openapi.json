@@ -469,6 +469,16 @@
               }
             },
             "description": "Error codes: INTERNAL_ERROR, STORAGE_ERROR"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: UPLOADS_DISABLED"
           }
         },
         "summary": "Upload a file. It is usable only when its state becomes CLEAN.",

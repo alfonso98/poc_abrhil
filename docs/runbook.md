@@ -21,6 +21,11 @@ pin in the Azure portal (Log Analytics workspace `File-Service-Logs` > Logs > Pi
 What logs never contain: tokens, file bytes, original file names, request bodies, header values, query strings.
 A new log field has to be added to `ALLOWED_FIELDS` in `app/observability.py` and passes the leak test.
 
+## Pausing or rolling back
+
+See `docs/pilot-launch.md`. The short version: `UPLOADS_ENABLED=false` in the `file-service-config` ConfigMap (then restart the API) stops new uploads with 503
+`UPLOADS_DISABLED`; everything already issued keeps its meaning and unapproved files stay blocked.
+
 ## Alerts
 
 All alerts evaluate every 5 minutes. Owner for every alert: Alf. If Alf cannot be reached within 1 hour, the stakeholder.

@@ -98,9 +98,13 @@ if ! kubectl -n file-service wait --for=condition=complete job/file-service-migr
 fi
 kubectl -n file-service logs job/file-service-migrate --tail=10
 
+apply 60-ingress.yaml
+# The add-on also runs its own "default" controller that nothing here uses. On a one-node cluster its two pods
+# (500m CPU each) crowd out the API, so keep it at one pod. Best effort: the add-on may not allow editing it.
+kubectl patch nginxingresscontroller default --type merge \
+  -p '{"spec":{"scaling":{"minReplicas":1,"maxReplicas":1}}}' || echo "Could not shrink the default ingress controller (ignored)."
 apply 40-api.yaml
 apply 50-reconcile-cronjob.yaml
-apply 60-ingress.yaml
 kubectl -n file-service rollout status deployment/file-service-api --timeout=300s
 
 echo

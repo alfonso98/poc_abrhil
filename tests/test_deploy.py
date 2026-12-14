@@ -159,3 +159,9 @@ def test_the_image_workflow_pushes_only_with_oidc_and_without_the_fakes() -> Non
 def test_the_script_can_use_an_image_built_elsewhere_and_checks_that_it_exists() -> None:
     script = (DEPLOY / "deploy.sh").read_text(encoding="utf-8")
     assert "SKIP_BUILD:-0" in script and "az acr repository show" in script
+
+
+def test_the_ingress_runs_one_pod_so_the_single_node_has_room_for_the_api() -> None:
+    controller = one("NginxIngressController")
+    assert controller["spec"]["scaling"]["minReplicas"] == 1 and controller["spec"]["scaling"]["maxReplicas"] == 1
+    assert "patch nginxingresscontroller default" in (DEPLOY / "deploy.sh").read_text(encoding="utf-8")

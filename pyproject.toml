@@ -45,16 +45,17 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fa
 [tool.mypy]
 strict = true
 python_version = "3.13"
-files = ["app", "tests"]
+files = ["app", "tests", "livetests"]
 plugins = []
 
 [[tool.mypy.overrides]]
-module = ["tests.*"]
+module = ["tests.*", "livetests.*"]
 disallow_untyped_decorators = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["live: needs a running deployment (see livetests/conftest.py)"]
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 
 [tool.importlinter]

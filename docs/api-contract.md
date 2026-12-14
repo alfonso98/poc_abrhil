@@ -99,3 +99,28 @@ Only `CLEAN` is usable. No role changes that. `reason` is a stable code (`OK`, `
   A grant can have an expiry date; without one it lasts until revoked. Revoking is immediate and repeatable (204 both times).
 - Grants only matter for the `approver` role. A grant given to a plain `user` changes nothing.
 - Every grant, revoke and denied access is written to the audit log.
+
+## Download (story 12)
+
+`GET /api/v1/files/{file_id}/download` streams the bytes through the API. There are no public URLs or SAS links.
+
+- Needs access (see the roles above) and state `CLEAN`; anything else is 409 `FILE_NOT_USABLE` with the reason.
+- The read is conditional on the ETag registered at upload. If the bytes changed, the answer is 409 `CONTENT_CHANGED`, the file
+  moves to `SCAN_REVIEW_REQUIRED` and an incident is logged.
+- A storage outage is 503 `STORAGE_UNAVAILABLE` and changes nothing: retry in a few minutes.
+- Always `application/octet-stream`, `Content-Disposition: attachment` (plain ASCII name plus `filename*=UTF-8''...`),
+  `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. The content type the client declared at upload is not trusted.
+- Every download is audited.
+
+## Batch verify (story 13)
+
+`POST /api/v1/files/verify` with up to 100 `file_ids` (`MAX_VERIFY_REFS`). It answers once per distinct id, in the order first
+seen, plus `all_usable`. This is the call a consumer backend makes before it confirms a business record.
+
+- Files that are not `CLEAN` yet are synced, and `CLEAN` files are checked for changed content, a few at a time
+  (`VERIFY_WORKERS`, default 8), so 100 files do not take 100 round trips one after another.
+- A file that does not exist and a file you may not open both come back as `UNKNOWN` / `FILE_NOT_FOUND`. Each is audited.
+- If the content of a `CLEAN` file cannot be checked right now (storage or the scan log unreachable), it is reported as
+  `usable: false`, `reason: STORAGE_UNAVAILABLE`, and `all_usable` is false. Nothing is changed; call again in a minute.
+  The single-file `status` endpoint does not do this: it reports the stored state, because it is informational, not a gate.
+- One file failing never fails the call for the others.

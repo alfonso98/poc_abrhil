@@ -42,7 +42,7 @@ def audit(
     db.add(
         AuditLog(
             tenant_id=tenant_id,
-            file_id=file_id,
+            file_id=file_id if file_id is None or len(file_id) <= 36 else None,  # ids come from callers: never overflow
             actor_id=ident.user_id if ident else "system",
             action=action,
             result=result,
@@ -125,6 +125,12 @@ def _transition(
 
 
 def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> FileRecord:
+    return sync_status_checked(db, f, ports, correlation_id)[0]
+
+
+def sync_status_checked(
+    db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None
+) -> tuple[FileRecord, bool]:
     """Status sync (plan: 'Scan and status flow'). Called by status, verify and the reconcile job.
 
     Transitions (each is a conditional update on `revision`, so two replicas make it once):
@@ -141,36 +147,38 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
       tag clean + no log row, wait over       -> SCAN_REVIEW_REQUIRED (SCAN_LOG_MISSING); log unreadable -> no change
       no usable tag + log malicious           -> MALICIOUS (incident); the tag cannot hide malware
     A storage outage changes nothing: it is not a verdict and not a content change.
+    Returns the file and whether every source this file needs could be read. False means "could not confirm right now":
+    the state is unchanged, and a consumer must not treat a CLEAN file as confirmed (verify, story 13).
     """
     waiting = f.state in (FileState.PENDING_SCAN.value, FileState.SCAN_REVIEW_REQUIRED.value)
     if not waiting and f.state != FileState.CLEAN.value:
-        return f
+        return f, True
 
     try:
         props = ports.storage.get_properties(f.blob_path)
     except StorageError as e:
         log.warning("storage unreachable while checking file %s: %s", f.id, type(e).__name__)
-        return f
+        return f, False
     if props is None or props.etag != f.etag:
         # content missing or changed since upload: block, log incident
         audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", "ETAG_MISMATCH", correlation_id)
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "CONTENT_MISMATCH", None, correlation_id)
-        return f
+        return f, True
     if not waiting:
-        return f  # CLEAN and untouched
+        return f, True  # CLEAN and untouched
 
     try:
         result = ports.scan.get_scan_result(f.blob_path)
     except StorageError as e:
         log.warning("scan result unreadable for file %s: %s", f.id, type(e).__name__)
-        return f
+        return f, False
     if result is not None and is_stale(result, props.last_modified):
         result = None  # verdict about an older version of the blob: same as no verdict yet
 
     # Second source: Defender's own log, for exactly the blob version we stored. None = not asked or unreachable.
     entries = _log_entries(ports, f) if ports.scan_log is not None else None
     if ports.scan_log is not None and entries is None and result is not None and result.verdict == Verdict.CLEAN:
-        return f  # clean tag but the log cannot be read: wait, never decide on the tag alone
+        return f, False  # clean tag but the log cannot be read: wait, never decide on the tag alone
     seen = {e.result.verdict for e in entries or []}
 
     if result is not None and result.verdict == Verdict.CLEAN:
@@ -199,7 +207,7 @@ def sync_status(db: Session, f: FileRecord, ports: Ports, correlation_id: str | 
         # wait expired: blocked, never deleted automatically, a late result can still resolve it (VA-12)
         reason = "SCAN_TIMEOUT" if result is None else "SCAN_NOT_COMPLETED"  # scanner answered, but with no verdict
         _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, reason, result.label if result else None, correlation_id)
-    return f
+    return f, True
 
 
 def _wait_is_over(f: FileRecord) -> bool:
@@ -228,6 +236,13 @@ def _block(
         delete_content(db, f, ports, correlation_id)
 
 
+def block_changed_content(db: Session, f: FileRecord, correlation_id: str | None = None) -> None:
+    """The bytes no longer match what was scanned (found while reading them). Block the file and record the incident."""
+    audit(db, None, f.tenant_id, f.id, "INCIDENT", "error", "ETAG_MISMATCH_ON_DOWNLOAD", correlation_id)
+    db.commit()
+    _transition(db, f, FileState.SCAN_REVIEW_REQUIRED, "CONTENT_MISMATCH", None, correlation_id)
+
+
 def delete_content(db: Session, f: FileRecord, ports: Ports, correlation_id: str | None = None) -> None:
     try:
         ports.storage.delete(f.blob_path)
@@ -239,34 +254,96 @@ def delete_content(db: Session, f: FileRecord, ports: Ports, correlation_id: str
     db.commit()
 
 
-def reconcile(db: Session, ports: Ports, batch: int = 100) -> dict[str, int]:
-    """What the CronJob does every 5 minutes (US-11). Same sync routine as the status call."""
-    synced = failed_uploads = deletes = 0
-    pending = db.scalars(
-        select(FileRecord)
-        .where(FileRecord.state == FileState.PENDING_SCAN.value)
-        .order_by(FileRecord.created_at)
-        .limit(batch)
+def _mark_checked(db: Session, file_id: str) -> None:
+    """Remember that reconcile looked at this file, so the next batch starts with the ones it has not seen for longest.
+
+    `updated_at` is set to itself on purpose: a look is not a change, and stale-upload detection reads updated_at.
+    """
+    try:
+        db.execute(
+            update(FileRecord)
+            .where(FileRecord.id == file_id)
+            .values(last_checked_at=utcnow(), updated_at=FileRecord.updated_at)
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("reconcile could not record the check of file %s", file_id)
+
+
+def _oldest_checked_first(q: Any) -> Any:
+    return q.order_by(FileRecord.last_checked_at.asc().nulls_first(), FileRecord.created_at)
+
+
+def reconcile(db: Session, ports: Ports, batch: int = 100, tenant_id: str | None = None) -> dict[str, int]:
+    """What the CronJob runs every 5 minutes (US-11): the same sync as the status call, without anyone asking.
+
+    - PENDING_SCAN and SCAN_REVIEW_REQUIRED files are synced, so a late verdict resolves a file with no API call.
+      Files in review are checked but never deleted by this job: a person decides what happens to them.
+    - Uploads stuck in UPLOADING longer than UPLOAD_TIMEOUT_SECONDS are failed and their bytes removed.
+    - Deletes that did not work earlier (MALICIOUS, REJECTED, UPLOAD_FAILED files) are retried.
+    Each list is cut at `batch` and taken oldest-checked first, so a backlog bigger than one batch is covered over
+    several runs. One file failing never stops the rest: it is logged, counted in `errors`, and the run goes on.
+    `tenant_id` limits the run to one tenant (operations and tests).
+    """
+    counts = {"synced": 0, "uploads_failed": 0, "deletes_retried": 0, "errors": 0}
+
+    def scoped(q: Any) -> Any:
+        return q.where(FileRecord.tenant_id == tenant_id) if tenant_id else q
+
+    def guarded(f: FileRecord, work: Any) -> bool:
+        try:
+            work(f)
+            return True
+        except Exception as e:
+            db.rollback()
+            counts["errors"] += 1
+            log.error("reconcile failed on file %s: %s", f.id, type(e).__name__)
+            return False
+        finally:
+            _mark_checked(db, f.id)
+
+    waiting = db.scalars(
+        _oldest_checked_first(
+            scoped(
+                select(FileRecord)
+                .where(FileRecord.state.in_([FileState.PENDING_SCAN.value, FileState.SCAN_REVIEW_REQUIRED.value]))
+                .limit(batch)
+            )
+        )
     ).all()
-    for f in pending:
-        sync_status(db, f, ports)
-        synced += 1
+    for f in waiting:
+        if guarded(f, lambda f: sync_status(db, f, ports)):
+            counts["synced"] += 1
+
     cutoff = utcnow() - timedelta(seconds=config.UPLOAD_TIMEOUT_SECONDS)
     stale = db.scalars(
-        select(FileRecord)
-        .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.updated_at < cutoff)
-        .limit(batch)
+        scoped(
+            select(FileRecord)
+            .where(FileRecord.state == FileState.UPLOADING.value, FileRecord.updated_at < cutoff)
+            .order_by(FileRecord.updated_at)
+            .limit(batch)
+        )
     ).all()
-    for f in stale:
+
+    def fail_upload(f: FileRecord) -> None:
         if _transition(db, f, FileState.UPLOAD_FAILED, "UPLOAD_TIMEOUT", None, None, delete=True):
             delete_content(db, f, ports)
-            failed_uploads += 1
+            counts["uploads_failed"] += 1
+
+    for f in stale:
+        guarded(f, fail_upload)
+
     to_delete = db.scalars(
-        select(FileRecord)
-        .where(FileRecord.deletion_state.in_([DeletionState.PENDING.value, DeletionState.FAILED.value]))
-        .limit(batch)
+        _oldest_checked_first(
+            scoped(
+                select(FileRecord)
+                .where(FileRecord.deletion_state.in_([DeletionState.PENDING.value, DeletionState.FAILED.value]))
+                .limit(batch)
+            )
+        )
     ).all()
     for f in to_delete:
-        delete_content(db, f, ports)
-        deletes += 1
-    return {"synced": synced, "uploads_failed": failed_uploads, "deletes_retried": deletes}
+        if guarded(f, lambda f: delete_content(db, f, ports)):
+            counts["deletes_retried"] += 1
+    return counts

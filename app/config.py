@@ -55,11 +55,14 @@ BLOCKED_INNER_EXTENSIONS = {
     ".jar", ".sh", ".lnk", ".hta", ".cpl", ".reg", ".apk",
 }  # fmt: skip
 MAX_VERIFY_REFS = int(os.getenv("MAX_VERIFY_REFS", "100"))  # Q12, configurable
+# How many files verify checks at the same time (each check is a storage call, and a scan log call when it is on)
+VERIFY_WORKERS = int(os.getenv("VERIFY_WORKERS", "8"))
 
 # Mock Defender timing (real values come from the Defender spike, Q5)
 MOCK_SCAN_DELAY_SECONDS = float(os.getenv("MOCK_SCAN_DELAY_SECONDS", "8"))
 # How long a file may stay PENDING_SCAN before it is blocked for review. Real verdicts arrived in 0-2 s in the spike.
 SCAN_WAIT_SECONDS = float(os.getenv("SCAN_WAIT_SECONDS", "120"))
+RECONCILE_BATCH = int(os.getenv("RECONCILE_BATCH", "100"))  # files per list per run (story 14)
 UPLOAD_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TIMEOUT_SECONDS", "3600"))  # US-05: 1 hour, then reconcile cleans up
 # After this long an unfinished upload counts as dead and a retry with the same key restarts it (10 minutes).
 UPLOAD_TRANSFER_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TRANSFER_TIMEOUT_SECONDS", "600"))

@@ -63,7 +63,8 @@ class FileRecord(Base):
         # Lets file_grants point at (tenant, file) so a grant can never cross tenants
         UniqueConstraint("tenant_id", "id", name="uq_files_tenant_id"),
         Index("ix_files_tenant_state", "tenant_id", "state"),
-        Index("ix_files_state_created", "state", "created_at"),  # reconcile batches
+        Index("ix_files_state_created", "state", "created_at"),
+        Index("ix_files_state_checked", "state", "last_checked_at"),  # reconcile batches, oldest-checked first
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -92,6 +93,7 @@ class FileRecord(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last reconcile look (story 14)
 
 
 class AuditLog(Base):

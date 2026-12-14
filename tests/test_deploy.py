@@ -108,6 +108,7 @@ def test_production_settings_are_fixed_in_the_config_map() -> None:
     assert data["ENVIRONMENT"] == "production"
     assert (data["STORAGE_ADAPTER"], data["SCAN_ADAPTER"]) == ("azure", "azure")  # fakes are refused in production
     assert data["SCAN_CROSS_CHECK"] == "on" and data["AZURE_AUTH"] == "workload_identity"
+    assert int(data["SCAN_WAIT_SECONDS"]) >= 600  # the scan-log row takes minutes to arrive on real Azure
     assert not [k for k in data if re.search(r"SECRET|PASSWORD|KEY|TOKEN|URL$", k) and k != "AZURE_STORAGE_ACCOUNT_URL"]
 
 

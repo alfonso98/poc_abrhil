@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import DB_SCHEMA
 from app.domain import service
 from app.domain.models import AuditLog, Base, FileGrant, FileRecord, FileState, new_id
-from app.migrate import apply_app_role_grants, downgrade, upgrade
+from app.migrate import apply_app_role_grants, downgrade, ensure_app_role, upgrade
 
 TABLES = {"files", "audit_log", "file_grants"}
 
@@ -336,3 +336,35 @@ def test_granting_to_a_role_that_does_not_exist_fails_clearly(fresh_db: str) -> 
         apply_app_role_grants("abrhil_missing_role", url=fresh_db)
     with pytest.raises(ValueError, match="plain identifier"):
         apply_app_role_grants('bad"; DROP SCHEMA x; --', url=fresh_db)
+
+
+def test_the_migrate_job_can_create_the_api_role_and_later_reset_its_password(fresh_db: str) -> None:
+    role = f"abrhil_mk_{uuid.uuid4().hex[:8]}"
+    first, second = "first-Pa55'word\"with%odd;chars", "second-Pa55word-123456"  # quotes and % must survive intact
+    admin = create_engine(fresh_db, isolation_level="AUTOCOMMIT")
+    try:
+        upgrade(url=fresh_db)
+        assert ensure_app_role(role, first, url=fresh_db) is True
+        apply_app_role_grants(role, url=fresh_db)
+        with admin.connect() as conn:
+            row = conn.execute(
+                text("SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = :r"),
+                {"r": role},
+            ).one()
+            assert tuple(row) == (True, False, False, False)
+            assert conn.execute(
+                text("SELECT rolpassword IS NOT NULL FROM pg_authid WHERE rolname = :r"), {"r": role}
+            ).scalar()
+        assert ensure_app_role(role, second, url=fresh_db) is False  # exists: the password is rotated, nothing else
+    finally:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP OWNED BY "{role}"'))
+            conn.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
+        admin.dispose()
+
+
+def test_creating_the_api_role_refuses_a_bad_name_or_a_short_password(fresh_db: str) -> None:
+    with pytest.raises(ValueError, match="plain identifier"):
+        ensure_app_role('bad"; DROP SCHEMA x; --', "long-enough-password-1", url=fresh_db)
+    with pytest.raises(ValueError, match="16 characters"):
+        ensure_app_role("abrhil_ok", "short", url=fresh_db)

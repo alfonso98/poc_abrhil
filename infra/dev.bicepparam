@@ -5,7 +5,10 @@ using './main.bicep'
 //   az deployment group create -g rg-abrhil-dev --parameters infra/dev.bicepparam
 param environmentName = 'dev'
 param alertEmail = 'devops@example.com'
-param aksOidcIssuerUrl = 'https://oidc.prod-aks.azure.com/00000000-0000-0000-0000-000000000000/'
 param defenderMonthlyCapGb = 100
 param monthlyBudgetAmount = 100
 param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD', '')
+
+// Decision D2: the scan results go to the workspace created in the Defender spike.
+param logWorkspaceName = 'File-Service-Logs'
+param logWorkspaceResourceGroup = 'rg-abrhil-spike'

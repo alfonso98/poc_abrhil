@@ -75,19 +75,60 @@ def test_workload_identity_is_bound_to_one_service_account() -> None:
     assert "api://AzureADTokenExchange" in fed
 
 
-def test_the_service_can_read_the_scan_log_but_not_write_to_it() -> None:
-    reader = _block(BICEP, "resource logReaderAssignment")
-    assert "scope: logs" in reader  # the workspace only, not the resource group
-    assert "73c42c96-874c-492b-b04d-ab87d138a893" in reader  # built-in Log Analytics Reader
-    assert "identity.properties.principalId" in reader
-    # no write-capable Log Analytics or Monitoring role is given to anyone
+def test_no_write_capable_log_or_monitoring_role_is_given_to_anyone() -> None:
+    module = (INFRA / "modules" / "log-reader.bicep").read_text(encoding="utf-8")
     for role in (
         "92aaf0da-9dab-42b6-94a3-d43ce8d16293",
         "749f88d5-cbae-40b8-bcfc-e573ddc772fa",
     ):  # Log Analytics Contributor, Monitoring Contributor
-        assert role not in BICEP
+        assert role not in BICEP and role not in module
 
 
-def test_log_retention_is_90_days_by_default_and_the_workspace_uses_it() -> None:
-    assert re.search(r"param logRetentionDays int = 90", BICEP)
-    assert "retentionInDays: logRetentionDays" in _block(BICEP, "resource logs ")
+def test_the_service_uses_the_existing_workspace_and_does_not_change_its_retention() -> None:
+    logs = _block(BICEP, "resource logs ")
+    assert "existing" in logs and "retentionInDays" not in logs
+    assert "param logWorkspaceName string = 'File-Service-Logs'" in BICEP  # decision D2
+    assert "logRetentionDays" not in BICEP
+
+
+def test_the_log_reader_role_is_given_by_a_module_on_the_workspace_only() -> None:
+    assert "module logReader 'modules/log-reader.bicep'" in BICEP
+    module = (INFRA / "modules" / "log-reader.bicep").read_text(encoding="utf-8")
+    assert "scope: logs" in module and "73c42c96-874c-492b-b04d-ab87d138a893" in module
+    assert "92aaf0da-9dab-42b6-94a3-d43ce8d16293" not in module
+
+
+def test_aks_is_minimum_cost_and_uses_workload_identity() -> None:
+    aks = _block(BICEP, "resource aks ")
+    assert "tier: 'Free'" in aks
+    assert "enableAutoScaling: false" in aks
+    assert "oidcIssuerProfile: { enabled: true }" in aks
+    assert "workloadIdentity: { enabled: true }" in aks
+    assert re.search(r"param aksNodeCount int = 1\b", BICEP)
+    assert "param aksNodeVmSize string = 'Standard_B2s'" in BICEP
+    assert "issuer: aks.properties.oidcIssuerProfile.issuerURL" in _block(BICEP, "resource federation")
+
+
+def test_the_registry_has_no_admin_user_and_the_nodes_may_only_pull() -> None:
+    acr = _block(BICEP, "resource acr ")
+    assert "adminUserEnabled: false" in acr and "anonymousPullEnabled: false" in acr and "name: 'Basic'" in acr
+    pull = _block(BICEP, "resource acrPull")
+    assert "scope: acr" in pull and "7f951dda-4ed3-4680-a7ca-43fe172d538d" in BICEP  # AcrPull
+    assert "8311e382-0749-4cb8-b61a-304f252e45ec" not in BICEP  # AcrPush
+    assert "b24988ac-6180-42a0-ab88-20f7382dd24c" not in BICEP  # Contributor
+
+
+def test_storage_allows_the_aks_subnet_and_stays_closed_to_everyone_else() -> None:
+    storage = _block(BICEP, "resource storage ")
+    assert "concat([aksSubnetId], allowedSubnetIds)" in storage and "defaultAction: 'Deny'" in storage
+    assert "Microsoft.Storage" in _block(BICEP, "resource vnet")  # the service endpoint
+
+
+def test_postgres_defaults_to_the_cheapest_tier_without_high_availability() -> None:
+    assert "param postgresSkuName string = 'Standard_B1ms'" in BICEP
+    assert "param postgresSkuTier string = 'Burstable'" in BICEP
+    pg = _block(BICEP, "resource postgres ")
+    assert "highAvailability: { mode: 'Disabled' }" in pg and "geoRedundantBackup: 'Disabled'" in pg
+    firewall = _block(BICEP, "resource allowAzureServices")
+    assert "startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0'" in firewall  # never a wide-open range
+    assert "255.255.255.255" not in BICEP

@@ -1,0 +1,39 @@
+# Runs before every rollout (deploy.sh deletes the previous run first). It is the only workload that holds the
+# administrator connection string: it applies the migrations, creates the API's database role if missing and
+# grants it only what the API needs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: file-service-migrate
+  namespace: file-service
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: file-service-migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: "${IMAGE}"
+          command: ["/srv/.venv/bin/python", "-m", "app"]
+          env:
+            - { name: APP_MODE, value: "migrate" }
+          envFrom:
+            - configMapRef: { name: file-service-config }
+            - secretRef: { name: file-service-migrate }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }

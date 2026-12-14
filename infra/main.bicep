@@ -3,7 +3,8 @@
 // One resource group per environment. Creates the private quarantine storage account with Defender for Storage
 // malware scanning (per-account plan, monthly cap), the identity the service runs as (AKS Workload Identity) with
 // a custom role that CANNOT write blob index tags, Log Analytics for scan results, PostgreSQL, a cost budget and
-// built-in policy guardrails.
+// built-in policy guardrails. Story 15 adds the minimum-cost AKS cluster, its network and the container registry, and
+// uses an EXISTING Log Analytics workspace (decision D2) instead of creating one.
 //
 // NOT compiled or deployed from the development sandbox. Before the first real deployment run:
 //   az bicep build --file infra/main.bicep
@@ -30,15 +31,28 @@ param defenderMonthlyCapGb int = 500
 @description('Mailbox for budget alerts.')
 param alertEmail string
 
-@description('OIDC issuer URL of the AKS cluster (az aks show --query oidcIssuerProfile.issuerUrl). Workload Identity trusts this issuer.')
-param aksOidcIssuerUrl string
+@description('Size of the single AKS node. B2s (2 vCPU, 4 GB) is the cheapest size that runs the API, the CronJob and the ingress.')
+param aksNodeVmSize string = 'Standard_B2s'
+@minValue(1)
+@maxValue(5)
+@description('Node count. 1 keeps the cost minimum and means no high availability: a node restart is a short outage.')
+param aksNodeCount int = 1
 
 @description('Kubernetes namespace and service account the service runs as.')
 param aksNamespace string = 'file-service'
 param serviceAccountName string = 'file-service'
 
-@description('Subnets (resource ids) that may reach the storage account, normally the AKS node subnet. Needs the Microsoft.Storage service endpoint on each subnet.')
+@description('Extra subnets (resource ids) allowed to reach the storage account. The AKS subnet created here is always allowed.')
 param allowedSubnetIds array = []
+
+@description('Address space of the virtual network created for AKS.')
+param vnetAddressPrefix string = '10.20.0.0/16'
+param aksSubnetPrefix string = '10.20.0.0/22'
+
+@description('Existing Log Analytics workspace that receives the scan results (decision D2: File-Service-Logs, created in the Defender spike). Its retention is managed there, not here.')
+param logWorkspaceName string = 'File-Service-Logs'
+@description('Resource group of that workspace.')
+param logWorkspaceResourceGroup string = 'rg-abrhil-spike'
 
 @description('Public network access to the storage endpoint. Disabled needs private endpoints, which this template does not create. Confirm with Microsoft that malware scanning still works with your choice before going to production.')
 @allowed(['Enabled', 'Disabled'])
@@ -53,9 +67,13 @@ param postgresAdminLogin string = 'filesadmin'
 @description('Initial administrator password. Supply it from the secret store at deploy time. Never commit it.')
 param postgresAdminPassword string
 
-param postgresSkuName string = 'Standard_B2s'
+@description('Cheapest tier: Burstable B1ms (1 vCPU, 2 GB). Raise it for the real pilot if the database is slow.')
+param postgresSkuName string = 'Standard_B1ms'
 @allowed(['Burstable', 'GeneralPurpose', 'MemoryOptimized'])
 param postgresSkuTier string = 'Burstable'
+
+@description('Lets Azure services (the AKS nodes) reach the public PostgreSQL endpoint, through the "0.0.0.0" firewall rule. Connections still need TLS and the password, but any Azure customer can try to connect. Move to a delegated subnet (below) before real data.')
+param postgresAllowAzureServices bool = true
 
 @description('Delegated subnet for private PostgreSQL access. Empty means the public endpoint, with no firewall rule open until infra adds one.')
 param postgresDelegatedSubnetId string = ''
@@ -63,11 +81,6 @@ param postgresDelegatedSubnetId string = ''
 param postgresPrivateDnsZoneId string = ''
 
 @description('Monthly budget for the resource group in the billing currency.')
-@description('How long the workspace keeps scan results and blob logs. The service looks back SCAN_LOG_LOOKBACK_DAYS (14) only.')
-@minValue(30)
-@maxValue(730)
-param logRetentionDays int = 90
-
 param monthlyBudgetAmount int = 300
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
@@ -78,6 +91,33 @@ param policyEffect string = 'Audit'
 var suffix = uniqueString(resourceGroup().id)
 var storageAccountName = toLower(take('st${namePrefix}${environmentName}${suffix}', 24))
 var usePrivatePostgres = !empty(postgresDelegatedSubnetId)
+var aksName = 'aks-${namePrefix}-${environmentName}'
+var acrName = toLower(take('acr${namePrefix}${environmentName}${suffix}', 50))
+var logWorkspaceResourceId = resourceId(logWorkspaceResourceGroup, 'Microsoft.OperationalInsights/workspaces', logWorkspaceName)
+var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d' // built-in AcrPull
+
+// ---------------------------------------------------------------------------------------------------------------
+// Network for AKS. The subnet has the Microsoft.Storage service endpoint, so the storage account (default Deny) can
+// allow exactly this subnet and nothing else from the internet.
+// ---------------------------------------------------------------------------------------------------------------
+resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: 'vnet-${namePrefix}-${environmentName}'
+  location: location
+  properties: {
+    addressSpace: { addressPrefixes: [vnetAddressPrefix] }
+    subnets: [
+      {
+        name: 'aks'
+        properties: {
+          addressPrefix: aksSubnetPrefix
+          serviceEndpoints: [{ service: 'Microsoft.Storage' }]
+        }
+      }
+    ]
+  }
+}
+
+var aksSubnetId = '${vnet.id}/subnets/aks'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Storage: private quarantine container. No account keys, no anonymous access, TLS 1.2, soft delete and versioning
@@ -99,7 +139,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     networkAcls: {
       defaultAction: 'Deny'
       bypass: 'AzureServices'
-      virtualNetworkRules: [for id in allowedSubnetIds: { id: id, action: 'Allow' }]
+      virtualNetworkRules: [for id in concat([aksSubnetId], allowedSubnetIds): { id: id, action: 'Allow' }]
     }
   }
 }
@@ -121,15 +161,12 @@ resource quarantine 'Microsoft.Storage/storageAccounts/blobServices/containers@2
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Log Analytics: every scan result (second evidence source for CLEAN, see decision log) and blob write logs.
+// Log Analytics: the existing workspace gets every scan result (second evidence source for CLEAN, see decision log)
+// and blob write logs. It is not created or changed here, so its 90-day retention stays as it was set.
 // ---------------------------------------------------------------------------------------------------------------
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: 'log-${namePrefix}-${environmentName}'
-  location: location
-  properties: {
-    sku: { name: 'PerGB2018' }
-    retentionInDays: logRetentionDays
-  }
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
+  name: logWorkspaceName
+  scope: resourceGroup(logWorkspaceResourceGroup)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -158,7 +195,7 @@ resource scanResultsDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-0
   name: 'scan-results-to-log-analytics'
   scope: defender
   properties: {
-    workspaceId: logs.id
+    workspaceId: logWorkspaceResourceId
     logs: [
       { category: 'ScanResults', enabled: true }
     ]
@@ -170,7 +207,7 @@ resource blobDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previ
   name: 'blob-activity-to-log-analytics'
   scope: blobService
   properties: {
-    workspaceId: logs.id
+    workspaceId: logWorkspaceResourceId
     logs: [
       { category: 'StorageRead', enabled: true }
       { category: 'StorageWrite', enabled: true }
@@ -191,7 +228,7 @@ resource federation 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedI
   parent: identity
   name: 'aks-${aksNamespace}-${serviceAccountName}'
   properties: {
-    issuer: aksOidcIssuerUrl
+    issuer: aks.properties.oidcIssuerProfile.issuerURL
     subject: 'system:serviceaccount:${aksNamespace}:${serviceAccountName}'
     audiences: ['api://AzureADTokenExchange']
   }
@@ -235,13 +272,12 @@ resource blobRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01'
 
 // The service reads Defender's scan log to confirm a clean tag (the tags can be forged by anyone with tag-write, the log
 // cannot). Built-in "Log Analytics Reader" on the workspace only: read, no write, no other resource.
-resource logReaderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(logs.id, identity.id, '73c42c96-874c-492b-b04d-ab87d138a893')
-  scope: logs
-  properties: {
+module logReader 'modules/log-reader.bicep' = {
+  name: 'log-reader-${environmentName}'
+  scope: resourceGroup(logWorkspaceResourceGroup)
+  params: {
+    workspaceName: logWorkspaceName
     principalId: identity.properties.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')
   }
 }
 
@@ -273,6 +309,70 @@ resource filesDatabase 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024
   parent: postgres
   name: 'files'
   properties: { charset: 'UTF8', collation: 'en_US.utf8' }
+}
+
+// "0.0.0.0 - 0.0.0.0" is Azure's name for "allow Azure services". Only for the public endpoint.
+resource allowAzureServices 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = if (postgresAllowAzureServices && !usePrivatePostgres) {
+  parent: postgres
+  name: 'AllowAzureServices'
+  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Container registry and AKS (story 15). Minimum cost: Basic registry, Free control plane tier, one small node.
+// ---------------------------------------------------------------------------------------------------------------
+resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
+  name: acrName
+  location: location
+  sku: { name: 'Basic' }
+  properties: {
+    adminUserEnabled: false
+    anonymousPullEnabled: false
+  }
+}
+
+resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
+  name: aksName
+  location: location
+  sku: { name: 'Base', tier: 'Free' }
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    dnsPrefix: aksName
+    agentPoolProfiles: [
+      {
+        name: 'system'
+        mode: 'System'
+        count: aksNodeCount
+        vmSize: aksNodeVmSize
+        osType: 'Linux'
+        enableAutoScaling: false
+        vnetSubnetID: aksSubnetId
+      }
+    ]
+    networkProfile: {
+      networkPlugin: 'azure'
+      networkPluginMode: 'overlay'
+      serviceCidr: '10.100.0.0/16'
+      dnsServiceIP: '10.100.0.10'
+    }
+    // Workload Identity: pods sign in to Azure with a federated token, no secrets in the cluster.
+    oidcIssuerProfile: { enabled: true }
+    securityProfile: { workloadIdentity: { enabled: true } }
+    // Managed NGINX ingress (the "app routing" add-on): gives the service a public address with no extra install.
+    ingressProfile: { webAppRouting: { enabled: true } }
+    disableLocalAccounts: false
+  }
+}
+
+// The nodes may pull images from this registry and nothing else (AcrPull).
+resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acr.id, aks.id, acrPullRoleId)
+  scope: acr
+  properties: {
+    principalId: aks.properties.identityProfile.kubeletidentity.objectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPullRoleId)
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -348,7 +448,12 @@ output blobEndpoint string = storage.properties.primaryEndpoints.blob
 output quarantineContainer string = quarantine.name
 output identityClientId string = identity.properties.clientId
 output identityPrincipalId string = identity.properties.principalId
-output logAnalyticsWorkspaceId string = logs.id
+output logAnalyticsWorkspaceId string = logWorkspaceResourceId
 // the id the service needs in SCAN_LOG_WORKSPACE_ID (a GUID, not the resource id)
 output logAnalyticsCustomerId string = logs.properties.customerId
 output postgresHost string = postgres.properties.fullyQualifiedDomainName
+output aksName string = aks.name
+output aksOidcIssuerUrl string = aks.properties.oidcIssuerProfile.issuerURL
+output acrName string = acr.name
+output acrLoginServer string = acr.properties.loginServer
+output postgresAdminLogin string = postgresAdminLogin

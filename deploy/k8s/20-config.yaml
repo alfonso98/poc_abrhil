@@ -13,5 +13,8 @@ data:
   AZURE_STORAGE_ACCOUNT_URL: "${AZURE_STORAGE_ACCOUNT_URL}"
   AZURE_STORAGE_CONTAINER: "${AZURE_STORAGE_CONTAINER}"
   SCAN_CROSS_CHECK: "on"
+  # First real run: the Log Analytics row for a clean file took several minutes (up to about 9) to arrive, so with the
+  # default 120 s a good file showed SCAN_REVIEW_REQUIRED first. 15 minutes; the reconcile job still promotes it either way.
+  SCAN_WAIT_SECONDS: "900"
   SCAN_LOG_WORKSPACE_ID: "${SCAN_LOG_WORKSPACE_ID}"
   APP_DB_ROLE: "${APP_DB_ROLE}"

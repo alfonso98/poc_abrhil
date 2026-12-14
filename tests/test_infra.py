@@ -111,7 +111,7 @@ def test_aks_is_minimum_cost_and_uses_workload_identity() -> None:
 
 def test_the_registry_has_no_admin_user_and_the_nodes_may_only_pull() -> None:
     acr = _block(BICEP, "resource acr ")
-    assert "adminUserEnabled: false" in acr and "anonymousPullEnabled: false" in acr and "name: 'Basic'" in acr
+    assert "adminUserEnabled: false" in acr and "anonymousPullEnabled: true" not in acr and "name: 'Basic'" in acr
     pull = _block(BICEP, "resource acrPull")
     assert "scope: acr" in pull and "7f951dda-4ed3-4680-a7ca-43fe172d538d" in BICEP  # AcrPull
     assert "8311e382-0749-4cb8-b61a-304f252e45ec" not in BICEP  # AcrPush

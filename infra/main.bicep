@@ -326,8 +326,7 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   location: location
   sku: { name: 'Basic' }
   properties: {
-    adminUserEnabled: false
-    anonymousPullEnabled: false
+    adminUserEnabled: false // anonymous pull is off by default and this API version has no setting for it
   }
 }
 

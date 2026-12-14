@@ -144,3 +144,18 @@ def test_no_secret_value_is_written_in_the_manifests_or_the_script() -> None:
 def test_the_script_is_valid_bash() -> None:
     result = subprocess.run(["bash", "-n", str(DEPLOY / "deploy.sh")], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_the_image_workflow_pushes_only_with_oidc_and_without_the_fakes() -> None:
+    wf = (DEPLOY.parent / ".github" / "workflows" / "build-image.yml").read_text(encoding="utf-8")
+    doc = yaml.safe_load(wf)
+    assert list(doc[True]) == ["workflow_dispatch"]  # by hand only; never on a pull request
+    assert doc["permissions"] == {"id-token": "write", "contents": "read"}
+    assert "INCLUDE_FAKES=false" in wf and "! test -e app/adapters/fakes" in wf
+    assert "azure/login" in wf and "vars.AZURE_CLIENT_ID" in wf
+    assert "secrets." not in wf and "password" not in wf.lower()  # no stored credential
+
+
+def test_the_script_can_use_an_image_built_elsewhere_and_checks_that_it_exists() -> None:
+    script = (DEPLOY / "deploy.sh").read_text(encoding="utf-8")
+    assert "SKIP_BUILD:-0" in script and "az acr repository show" in script

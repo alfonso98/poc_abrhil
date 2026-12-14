@@ -8,6 +8,9 @@
 #   export IDENTITY_JWT_SECRET=...       # 32+ characters; signs the simplified tokens until Knox exists
 #   ./deploy/deploy.sh
 #
+# If the subscription refuses `az acr build` (TasksOperationsNotAllowed), build the image with the "Build image"
+# GitHub workflow and run this with SKIP_BUILD=1 (and IMAGE_TAG=<tag> if it is not this commit's short hash).
+#
 # Secrets are read from the environment and written only into Kubernetes Secrets, through a temporary file that is
 # removed on exit. They are never printed and never stored in this repository.
 set -euo pipefail
@@ -41,8 +44,18 @@ LOCATION="$(az aks show -g "$RESOURCE_GROUP" -n "$AKS_NAME" --query location -o 
 INGRESS_DNS_LABEL="${INGRESS_DNS_LABEL:-abrhil-files-$(az account show --query id -o tsv | cut -c1-8)}"
 IMAGE="$ACR_LOGIN_SERVER/file-service:$TAG"
 
-echo "Building $IMAGE in the registry (without the fake adapters, decision Q13)"
-az acr build --registry "$ACR_NAME" --image "file-service:$TAG" --build-arg INCLUDE_FAKES=false .
+if [ "${SKIP_BUILD:-0}" = "1" ]; then
+  # This subscription refuses ACR Tasks (az acr build). The image is built elsewhere (the "Build image" GitHub workflow
+  # or a local Docker) and pushed to the registry under the tag IMAGE_TAG (default: this commit's short hash).
+  echo "Using the image already in the registry: $IMAGE"
+  if ! az acr repository show --name "$ACR_NAME" --image "file-service:$TAG" >/dev/null 2>&1; then
+    echo "The image file-service:$TAG is not in $ACR_NAME. Build and push it first (see docs/deployment-notes.md)." >&2
+    exit 1
+  fi
+else
+  echo "Building $IMAGE in the registry (without the fake adapters, decision Q13)"
+  az acr build --registry "$ACR_NAME" --image "file-service:$TAG" --build-arg INCLUDE_FAKES=false .
+fi
 
 az aks get-credentials -g "$RESOURCE_GROUP" -n "$AKS_NAME" --overwrite-existing >/dev/null
 

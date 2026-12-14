@@ -59,3 +59,9 @@ Kubernetes Secrets (names only; values are never in this repository):
 Known gaps for the pilot (see the PR): plain HTTP until a domain and certificate exist, one node and one API replica,
 PostgreSQL reachable by the "allow Azure services" rule, Secrets not in Key Vault, no alerts yet (story 16).
 Rotating a password means rerunning the script with the new value; the migration job resets the role's password.
+
+### When the subscription refuses `az acr build`
+
+Error `TasksOperationsNotAllowed`: this subscription cannot use ACR Tasks. Build the image on GitHub instead:
+`.github/workflows/build-image.yml` (run it by hand from `main`), then deploy with `SKIP_BUILD=1 ./deploy/deploy.sh`.
+One-time setup (an identity that can only push to this registry, only from the main branch) is in the story 15 PR description.

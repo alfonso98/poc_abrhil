@@ -8,6 +8,10 @@ metadata:
 spec:
   ingressClassName: file-service.webapprouting.kubernetes.azure.com
   controllerNamePrefix: file-service
+  # One node, 2 vCPU: each NGINX pod requests 500m CPU and the default is two pods, which left no room for the API.
+  scaling:
+    minReplicas: 1
+    maxReplicas: 1
   loadBalancerAnnotations:
     service.beta.kubernetes.io/azure-dns-label-name: "${INGRESS_DNS_LABEL}"
 ---

@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import config
+from app.observability import emit
 
 from .errors import ApiError
 from .grants import NO_GRANTS, GrantScope, scope_for
@@ -50,6 +51,18 @@ def audit(
             correlation_id=correlation_id,
         )
     )
+    # The same fact goes to the operational log (ids and codes only; `detail` only where it is a state change or an
+    # incident code, because other details can carry free text).
+    emit(
+        log,
+        "audit",
+        level=logging.WARNING if action == "INCIDENT" else logging.INFO,
+        action=action,
+        result=result,
+        file_id=file_id,
+        tenant_id=tenant_id,
+        reason=detail if action in ("STATE_CHANGE", "INCIDENT") else None,
+    )
 
 
 def can_access(ident: Identity, f: FileRecord, grants: GrantScope = NO_GRANTS) -> bool:
@@ -90,6 +103,7 @@ def _transition(
     delete: bool = False,
 ) -> bool:
     """Conditional update on revision: if another replica changed the row, do nothing (US-10, plan phase 4)."""
+    previous = f.state
     values: dict[str, Any] = {
         "state": new_state.value,
         "state_reason": reason,
@@ -121,6 +135,17 @@ def _transition(
     )
     db.commit()
     db.refresh(f)
+    if new_state in (FileState.CLEAN, FileState.MALICIOUS, FileState.REJECTED):
+        emit(
+            log,
+            "verdict",
+            file_id=f.id,
+            tenant_id=f.tenant_id,
+            state_from=previous,
+            state_to=new_state.value,
+            reason=reason,
+            verdict_seconds=round((utcnow() - f.created_at).total_seconds(), 1),
+        )
     return True
 
 
@@ -157,7 +182,15 @@ def sync_status_checked(
     try:
         props = ports.storage.get_properties(f.blob_path)
     except StorageError as e:
-        log.warning("storage unreachable while checking file %s: %s", f.id, type(e).__name__)
+        emit(
+            log,
+            "storage_error",
+            level=logging.WARNING,
+            file_id=f.id,
+            tenant_id=f.tenant_id,
+            code="STORAGE_UNREACHABLE",
+            exception_type=type(e).__name__,
+        )
         return f, False
     if props is None or props.etag != f.etag:
         # content missing or changed since upload: block, log incident
@@ -170,7 +203,15 @@ def sync_status_checked(
     try:
         result = ports.scan.get_scan_result(f.blob_path)
     except StorageError as e:
-        log.warning("scan result unreadable for file %s: %s", f.id, type(e).__name__)
+        emit(
+            log,
+            "storage_error",
+            level=logging.WARNING,
+            file_id=f.id,
+            tenant_id=f.tenant_id,
+            code="SCAN_RESULT_UNREADABLE",
+            exception_type=type(e).__name__,
+        )
         return f, False
     if result is not None and is_stale(result, props.last_modified):
         result = None  # verdict about an older version of the blob: same as no verdict yet

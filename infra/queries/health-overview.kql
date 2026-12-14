@@ -1,0 +1,9 @@
+// Not an alert: the numbers behind the dashboard. The newest ops_snapshot, one row. Use "Last 1 hour".
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has "ops_snapshot"
+| extend e = parse_json(LogMessage)
+| top 1 by TimeGenerated desc
+| project TimeGenerated, counts = e.counts, oldest_pending_seconds = e.oldest_pending_seconds,
+          oldest_review_seconds = e.oldest_review_seconds, pending_deletes = e.pending_deletes,
+          stuck_uploads = e.stuck_uploads, uploads_last_hour = e.uploads_last_hour,
+          verdict_p95_seconds = e.verdict_p95_seconds, scanned_bytes_month = e.scanned_bytes_month

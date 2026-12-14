@@ -1,0 +1,6 @@
+// Alert: the reconcile job stopped reporting. It logs one ops_snapshot line every 5 minutes; none in 15 minutes.
+// Window: 15 min. Returns a row only when it is silent. (Also fires when the cluster or the logging is down.)
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has "ops_snapshot"
+| summarize snapshots = count()
+| where snapshots == 0

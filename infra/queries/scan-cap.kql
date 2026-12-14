@@ -1,0 +1,10 @@
+// Alert: bytes sent for scanning this month passed 75% of the Defender cap (__CAP_GB__ GB, replaced by Bicep).
+// The number is an estimate from the file table (sum of sizes since the 1st); Defender's own meter is the truth.
+// Window: 1 day.
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has "ops_snapshot"
+| extend e = parse_json(LogMessage)
+| top 1 by TimeGenerated desc
+| extend used_gb = todouble(e.scanned_bytes_month) / 1073741824.0
+| where used_gb > __CAP_GB__ * 0.75
+| project TimeGenerated, used_gb

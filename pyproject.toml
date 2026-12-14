@@ -67,12 +67,12 @@ type = "layers"
 layers = [
   "app.__main__",
   "app.export_docs",
-  "app.main | app.reconcile | app.migrate | app.issue_token",
+  "app.main | app.reconcile | app.ops_report | app.migrate | app.issue_token",
   "app.wiring",
   "app.api | app.adapters",
   "app.db",
   "app.domain",
-  "app.config",
+  "app.config | app.observability",
 ]
 
 [[tool.importlinter.contracts]]
@@ -84,5 +84,5 @@ forbidden_modules = ["fastapi", "starlette", "uvicorn"]
 [[tool.importlinter.contracts]]
 name = "Production code never imports fake adapters directly (wiring loads them by name, dev only)"
 type = "forbidden"
-source_modules = ["app.__main__", "app.export_docs", "app.issue_token", "app.main", "app.reconcile", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config"]
+source_modules = ["app.__main__", "app.export_docs", "app.issue_token", "app.main", "app.reconcile", "app.ops_report", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config", "app.observability"]
 forbidden_modules = ["app.adapters.fakes"]

@@ -31,6 +31,9 @@ param defenderMonthlyCapGb int = 500
 @description('Mailbox for budget alerts.')
 param alertEmail string
 
+@description('Object id of the identity Defender uses to write scan tags. Empty keeps the forged-tag alert off (calibrate first, see docs/runbook.md).')
+param scannerObjectId string = ''
+
 @description('Size of the single AKS node. B2s is not offered to this subscription in eastus (first deployment failed), so the default is D2as_v4 (2 vCPU, 8 GB), the cheapest general-purpose size in the allowed list.')
 param aksNodeVmSize string = 'Standard_D2as_v4'
 @minValue(1)
@@ -366,7 +369,29 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
     securityProfile: { workloadIdentity: { enabled: true } }
     // Managed NGINX ingress (the "app routing" add-on): gives the service a public address with no extra install.
     ingressProfile: { webAppRouting: { enabled: true } }
+    // Container Insights: stdout of every pod goes to the workspace (ContainerLogV2). The alerts read it from there.
+    addonProfiles: {
+      omsagent: {
+        enabled: true
+        config: { logAnalyticsWorkspaceResourceID: logs.id, useAADAuth: 'true' }
+      }
+    }
     disableLocalAccounts: false
+  }
+}
+
+// Alerts and their action group, in the workspace's resource group.
+module monitoring 'modules/monitoring.bicep' = {
+  name: 'monitoring-${environmentName}'
+  scope: resourceGroup(logWorkspaceResourceGroup)
+  params: {
+    workspaceName: logWorkspaceName
+    location: location
+    alertEmail: alertEmail
+    defenderMonthlyCapGb: defenderMonthlyCapGb
+    scannerObjectId: scannerObjectId
+    namePrefix: namePrefix
+    environmentName: environmentName
   }
 }
 

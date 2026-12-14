@@ -1,0 +1,6 @@
+// Alert: the reconcile job ran and at least one file failed, or it could not run at all. Window: 15 min.
+ContainerLogV2
+| where PodNamespace == "file-service"
+| extend e = parse_json(LogMessage)
+| where e.event == "reconcile_failed" or (e.event == "ops_snapshot" and toint(e.errors) > 0)
+| project TimeGenerated, event = tostring(e.event), errors = toint(e.errors), exception_type = tostring(e.exception_type)

@@ -1,0 +1,6 @@
+// Not an alert: everything one request did. Replace the id with the X-Correlation-Id of the response.
+let corr = "PUT-THE-CORRELATION-ID-HERE";
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has corr
+| project TimeGenerated, LogMessage
+| order by TimeGenerated asc

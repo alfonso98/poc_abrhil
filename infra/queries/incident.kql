@@ -1,0 +1,6 @@
+// Alert: the service recorded an INCIDENT (changed bytes, unexpected tags, scan result that contradicts the log...).
+// Window: 5 min. Every incident should be looked at by a person.
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has '"action":"INCIDENT"'
+| extend e = parse_json(LogMessage)
+| project TimeGenerated, file_id = tostring(e.file_id), tenant_id = tostring(e.tenant_id), code = tostring(e.reason), correlation_id = tostring(e.correlation_id)

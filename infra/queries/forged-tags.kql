@@ -1,0 +1,8 @@
+// Alert (off by default): someone other than Defender wrote blob tags. Tags are what says "clean", so this matters.
+// CALIBRATE FIRST: run this with the filter removed after a few real scans, see which identity Defender uses for
+// SetBlobTags, then put its object id in the scannerObjectId parameter and turn the alert on.
+// Window: 15 min.
+StorageBlobLogs
+| where OperationName == "SetBlobTags" and StatusText == "Success"
+| where RequesterObjectId != "__SCANNER_OBJECT_ID__"
+| project TimeGenerated, RequesterObjectId, AuthenticationType, CallerIpAddress, Uri

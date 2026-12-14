@@ -139,3 +139,50 @@ def test_postgres_region_and_version_can_be_set_without_touching_the_rest() -> N
     assert "location: postgresLocation" in pg and "version: postgresVersion" in pg
     assert "param postgresLocation string = location" in BICEP
     assert "@allowed(['16', '17'])" in BICEP
+
+
+# ------------------------------------------------------------------------------------------------ story 16 alerts
+MONITORING = (INFRA / "modules" / "monitoring.bicep").read_text(encoding="utf-8")
+ALERTS = (
+    "reconcile-silent",
+    "reconcile-errors",
+    "overdue-pending",
+    "no-verdicts",
+    "incident",
+    "scan-cap",
+    "forged-tags",
+)
+
+
+def test_every_alert_has_a_query_file_a_rule_and_a_runbook_section() -> None:
+    runbook = (INFRA.parent / "docs" / "runbook.md").read_text(encoding="utf-8")
+    for key in ALERTS:
+        assert (INFRA / "queries" / f"{key}.kql").is_file(), key
+        assert f"queries/{key}.kql" in MONITORING, key
+        assert f"key: '{key}'" in MONITORING, key
+        assert f"### {key}" in runbook, key  # the alert description points to this heading
+
+
+def test_the_alerts_email_the_action_group_and_the_cap_alert_follows_the_cap_parameter() -> None:
+    assert "emailAddress: alertEmail" in MONITORING and "actionGroups: [actionGroup.id]" in MONITORING
+    assert "'__CAP_GB__', string(defenderMonthlyCapGb)" in MONITORING
+    assert "module monitoring 'modules/monitoring.bicep'" in BICEP and "scannerObjectId: scannerObjectId" in BICEP
+
+
+def test_the_forged_tag_alert_stays_off_until_the_scanner_identity_is_known() -> None:
+    assert "enabled: !empty(scannerObjectId)" in MONITORING
+    assert "param scannerObjectId string = ''" in BICEP
+
+
+def test_container_logs_reach_the_workspace_without_account_keys() -> None:
+    aks = _block(BICEP, "resource aks ")
+    assert "omsagent" in aks and "useAADAuth: 'true'" in aks and "logAnalyticsWorkspaceResourceID: logs.id" in aks
+
+
+def test_queries_read_only_this_service_and_never_print_request_content() -> None:
+    for path in (INFRA / "queries").glob("*.kql"):
+        text = path.read_text(encoding="utf-8")
+        if path.stem in ("forged-tags",):
+            continue  # storage logs, not our own
+        assert 'PodNamespace == "file-service"' in text, path.name
+        assert "original_name" not in text and "Authorization" not in text, path.name

@@ -1,0 +1,7 @@
+// Not an alert: request count, errors and p95 duration per route, from the `request` log line. Use "Last 1 hour".
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has '"event":"request"'
+| extend e = parse_json(LogMessage)
+| summarize requests = count(), server_errors = countif(toint(e.status) >= 500),
+            p95_ms = percentile(todouble(e.duration_ms), 95) by route = tostring(e.route), method = tostring(e.method)
+| order by requests desc

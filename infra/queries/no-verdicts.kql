@@ -1,0 +1,14 @@
+// Alert: files are waiting but no verdict was produced for 30 minutes (Defender or the log feed may be down).
+// Window: 30 min.
+let waiting = toscalar(
+    ContainerLogV2
+    | where PodNamespace == "file-service" and LogMessage has "ops_snapshot"
+    | extend e = parse_json(LogMessage)
+    | top 1 by TimeGenerated desc
+    | project toint(e.counts.PENDING_SCAN));
+let verdicts = toscalar(
+    ContainerLogV2
+    | where PodNamespace == "file-service" and LogMessage has '"event":"verdict"'
+    | summarize count());
+print waiting = waiting, verdicts = verdicts
+| where waiting > 0 and verdicts == 0

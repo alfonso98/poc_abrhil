@@ -45,16 +45,17 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fa
 [tool.mypy]
 strict = true
 python_version = "3.13"
-files = ["app", "tests"]
+files = ["app", "tests", "livetests"]
 plugins = []
 
 [[tool.mypy.overrides]]
-module = ["tests.*"]
+module = ["tests.*", "livetests.*"]
 disallow_untyped_decorators = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["live: needs a running deployment (see livetests/conftest.py)"]
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 
 [tool.importlinter]
@@ -67,12 +68,12 @@ type = "layers"
 layers = [
   "app.__main__",
   "app.export_docs",
-  "app.main | app.reconcile | app.migrate | app.issue_token",
+  "app.main | app.reconcile | app.ops_report | app.migrate | app.issue_token",
   "app.wiring",
   "app.api | app.adapters",
   "app.db",
   "app.domain",
-  "app.config",
+  "app.config | app.observability",
 ]
 
 [[tool.importlinter.contracts]]
@@ -84,5 +85,5 @@ forbidden_modules = ["fastapi", "starlette", "uvicorn"]
 [[tool.importlinter.contracts]]
 name = "Production code never imports fake adapters directly (wiring loads them by name, dev only)"
 type = "forbidden"
-source_modules = ["app.__main__", "app.export_docs", "app.issue_token", "app.main", "app.reconcile", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config"]
+source_modules = ["app.__main__", "app.export_docs", "app.issue_token", "app.main", "app.reconcile", "app.ops_report", "app.migrate", "app.api", "app.db", "app.wiring", "app.domain", "app.config", "app.observability"]
 forbidden_modules = ["app.adapters.fakes"]

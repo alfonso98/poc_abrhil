@@ -31,6 +31,7 @@ Codes never change or get reused after the pilot starts.
 | `GRANT_EXPIRY_IN_PAST` | 400 | La fecha de vencimiento ya pasó. | Indica una fecha futura o déjala vacía para que no venza. |
 | `FILE_NOT_FOUND` | 404 | No encontramos el archivo. | Revisa el identificador o pide acceso. |
 | `FILE_NOT_USABLE` | 409 | El archivo todavía no se puede usar ({reason}). | Espera a que termine la revisión o sube otro archivo. |
+| `UPLOADS_DISABLED` | 503 | Las cargas están pausadas por mantenimiento. | Inténtalo más tarde. Los archivos ya cargados siguen disponibles. |
 | `STORAGE_UNAVAILABLE` | 503 | El almacenamiento no está disponible en este momento. | Inténtalo de nuevo en unos minutos. |
 | `CONTENT_CHANGED` | 409 | No pudimos confirmar que el archivo sea el original. | Sube el archivo de nuevo. |
 | `VERIFY_EMPTY` | 400 | La lista de archivos está vacía. | Envía al menos un file_id. |

@@ -1,7 +1,9 @@
 """Static checks on the Kubernetes manifests and the deploy script (story 15). Nothing here talks to a cluster."""
 
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from string import Template
 from typing import Any
@@ -167,3 +169,28 @@ def test_the_default_controller_is_the_only_ingress_and_runs_one_pod_with_the_dn
     kinds = [d["kind"] for docs in render().values() for d in docs]
     assert "NginxIngressController" not in kinds  # a second controller does not fit the single node
     assert "delete nginxingresscontroller file-service --ignore-not-found" in script  # cleans up the earlier version
+
+
+def test_live_tests_are_never_collected_by_the_normal_run_and_skip_without_a_deployment() -> None:
+    root = DEPLOY.parent
+    cfg = (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'testpaths = ["tests"]' in cfg
+    env = {k: v for k, v in os.environ.items() if k not in ("LIVE_BASE_URL",)}
+    out = subprocess.run(
+        [sys.executable, "-m", "pytest", "livetests", "-q", "-p", "no:cacheprovider"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        cwd=root,
+        env=env,
+    )
+    assert out.returncode == 0, out.stdout[-400:]
+    assert set(out.stdout.split("[")[0].strip()) == {"s"}, out.stdout[-400:]  # every test skipped, none ran
+
+
+def test_the_rollback_switch_is_in_the_config_map_and_documented() -> None:
+    cfg = (DEPLOY / "k8s" / "20-config.yaml").read_text(encoding="utf-8")
+    assert 'UPLOADS_ENABLED: "true"' in cfg  # on by default; turning it off is a deliberate act
+    doc = (DEPLOY.parent / "docs" / "pilot-launch.md").read_text(encoding="utf-8")
+    for needle in ("UPLOADS_ENABLED", "UPLOADS_DISABLED", "stay blocked", "Exit criteria", "Real Knox adapter"):
+        assert needle in doc, needle

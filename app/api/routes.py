@@ -75,6 +75,7 @@ def _status(f: FileRecord) -> StatusOut:
         "INVALID_ARCHIVE",
         "ENCRYPTED_ARCHIVE",
         "STORAGE_ERROR",
+        "UPLOADS_DISABLED",
     ),
 )
 def upload(
@@ -88,6 +89,8 @@ def upload(
     ports: Ports = Depends(get_ports),
 ) -> StatusOut:
     corr = x_correlation_id or str(uuid.uuid4())
+    if not config.UPLOADS_ENABLED:
+        raise ApiError("UPLOADS_DISABLED")
     if not idempotency_key:
         raise ApiError("IDEMPOTENCY_KEY_MISSING")
     if not module:

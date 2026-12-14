@@ -1,0 +1,8 @@
+// Alert: a file has waited for a scan verdict longer than the wait we promise (SCAN_WAIT_SECONDS 900 + 10 min margin).
+// Reads the newest ops_snapshot of the last 15 minutes. Window: 15 min.
+ContainerLogV2
+| where PodNamespace == "file-service" and LogMessage has "ops_snapshot"
+| extend e = parse_json(LogMessage)
+| top 1 by TimeGenerated desc
+| where todouble(e.oldest_pending_seconds) > 1500
+| project TimeGenerated, oldest_pending_seconds = todouble(e.oldest_pending_seconds)

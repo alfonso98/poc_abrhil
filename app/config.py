@@ -63,6 +63,9 @@ VERIFY_WORKERS = int(os.getenv("VERIFY_WORKERS", "8"))
 MOCK_SCAN_DELAY_SECONDS = float(os.getenv("MOCK_SCAN_DELAY_SECONDS", "8"))
 # How long a file may stay PENDING_SCAN before it is blocked for review. Real verdicts arrived in 0-2 s in the spike.
 SCAN_WAIT_SECONDS = float(os.getenv("SCAN_WAIT_SECONDS", "120"))
+# Rollback switch (story 20): "false" refuses NEW uploads with 503. Status, verify, download and the reconcile job keep
+# working, so every file already issued stays readable (when clean) and unapproved files stay blocked.
+UPLOADS_ENABLED = os.getenv("UPLOADS_ENABLED", "true").strip().lower() not in ("false", "0", "no", "off")
 RECONCILE_BATCH = int(os.getenv("RECONCILE_BATCH", "100"))  # files per list per run (story 14)
 UPLOAD_TIMEOUT_SECONDS = float(os.getenv("UPLOAD_TIMEOUT_SECONDS", "3600"))  # US-05: 1 hour, then reconcile cleans up
 # After this long an unfinished upload counts as dead and a retry with the same key restarts it (10 minutes).

@@ -105,7 +105,7 @@ def test_aks_is_minimum_cost_and_uses_workload_identity() -> None:
     assert "oidcIssuerProfile: { enabled: true }" in aks
     assert "workloadIdentity: { enabled: true }" in aks
     assert re.search(r"param aksNodeCount int = 1\b", BICEP)
-    assert "param aksNodeVmSize string = 'Standard_B2s'" in BICEP
+    assert "param aksNodeVmSize string = 'Standard_D2as_v4'" in BICEP  # B2s is not offered to this subscription
     assert "issuer: aks.properties.oidcIssuerProfile.issuerURL" in _block(BICEP, "resource federation")
 
 
@@ -132,3 +132,10 @@ def test_postgres_defaults_to_the_cheapest_tier_without_high_availability() -> N
     firewall = _block(BICEP, "resource allowAzureServices")
     assert "startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0'" in firewall  # never a wide-open range
     assert "255.255.255.255" not in BICEP
+
+
+def test_postgres_region_and_version_can_be_set_without_touching_the_rest() -> None:
+    pg = _block(BICEP, "resource postgres ")
+    assert "location: postgresLocation" in pg and "version: postgresVersion" in pg
+    assert "param postgresLocation string = location" in BICEP
+    assert "@allowed(['16', '17'])" in BICEP

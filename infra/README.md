@@ -37,7 +37,7 @@ substitute for the two commands above.
 
 | Piece | Choice | Cost note |
 | --- | --- | --- |
-| AKS | Free control plane tier, one `Standard_B2s` node, no autoscaling, OIDC issuer + Workload Identity + managed NGINX (app routing) | The node is the main running cost. One node means a restart is a short outage. |
+| AKS | Free control plane tier, one `Standard_D2as_v4` node (B2s is not offered to this subscription), no autoscaling, OIDC issuer + Workload Identity + managed NGINX (app routing) | The node is the main running cost (about 2 vCPU / 8 GB). One node means a restart is a short outage. |
 | Virtual network | `10.20.0.0/16` with an `aks` subnet and the `Microsoft.Storage` service endpoint; the storage account allows that subnet only | Free. |
 | Container registry | Basic, no admin user, nodes get `AcrPull` only | Small fixed monthly fee. |
 | PostgreSQL | Burstable `Standard_B1ms`, 32 GB, no HA, 7-day backup, public endpoint with the "allow Azure services" rule | Cheapest option. The rule lets any Azure customer try to connect (TLS and password still needed). Use `postgresDelegatedSubnetId` before real data. |

@@ -31,8 +31,8 @@ param defenderMonthlyCapGb int = 500
 @description('Mailbox for budget alerts.')
 param alertEmail string
 
-@description('Size of the single AKS node. B2s (2 vCPU, 4 GB) is the cheapest size that runs the API, the CronJob and the ingress.')
-param aksNodeVmSize string = 'Standard_B2s'
+@description('Size of the single AKS node. B2s is not offered to this subscription in eastus (first deployment failed), so the default is D2as_v4 (2 vCPU, 8 GB), the cheapest general-purpose size in the allowed list.')
+param aksNodeVmSize string = 'Standard_D2as_v4'
 @minValue(1)
 @maxValue(5)
 @description('Node count. 1 keeps the cost minimum and means no high availability: a node restart is a short outage.')
@@ -60,6 +60,13 @@ param storagePublicNetworkAccess string = 'Enabled'
 
 @allowed(['Standard_LRS', 'Standard_ZRS', 'Standard_GRS'])
 param storageSku string = 'Standard_ZRS'
+
+@description('Region of the PostgreSQL server. Defaults to the resource group region. Set it when the subscription cannot create PostgreSQL there (a different region adds latency and cross-region traffic cost).')
+param postgresLocation string = location
+
+@description('PostgreSQL major version. The service is tested on 17 (CI) and 16 (development).')
+@allowed(['16', '17'])
+param postgresVersion string = '17'
 
 param postgresAdminLogin string = 'filesadmin'
 
@@ -286,10 +293,10 @@ module logReader 'modules/log-reader.bicep' = {
 // ---------------------------------------------------------------------------------------------------------------
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   name: 'psql-${namePrefix}-${environmentName}-${suffix}'
-  location: location
+  location: postgresLocation
   sku: { name: postgresSkuName, tier: postgresSkuTier }
   properties: {
-    version: '17'
+    version: postgresVersion
     administratorLogin: postgresAdminLogin
     administratorLoginPassword: postgresAdminPassword
     storage: { storageSizeGB: 32, autoGrow: 'Enabled' }

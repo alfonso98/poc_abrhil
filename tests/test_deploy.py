@@ -17,7 +17,6 @@ VALUES = {
     "AZURE_STORAGE_CONTAINER": "quarantine",
     "SCAN_LOG_WORKSPACE_ID": "00000000-0000-0000-0000-000000000003",
     "APP_DB_ROLE": "file_service_app",
-    "INGRESS_DNS_LABEL": "abrhil-files-test",
 }
 
 
@@ -44,7 +43,7 @@ def pod(doc: dict[str, Any]) -> dict[str, Any]:
 
 def test_every_manifest_renders_to_valid_yaml_with_no_variable_left_over() -> None:
     rendered = render()
-    assert len(rendered) == 7
+    assert len(rendered) == 7  # namespace, account, config, migrate, api, cronjob, ingress
     for docs in rendered.values():
         for d in docs:
             assert d["apiVersion"] and d["kind"] and d["metadata"]["name"]
@@ -117,10 +116,9 @@ def test_ingress_limits_match_the_api() -> None:
     ann = ingress["metadata"]["annotations"]
     assert ann["nginx.ingress.kubernetes.io/proxy-body-size"] == "101m"
     assert int(ann["nginx.ingress.kubernetes.io/proxy-read-timeout"]) > 600  # above UPLOAD_TRANSFER_TIMEOUT_SECONDS
-    controller = one("NginxIngressController")
-    assert controller["spec"]["ingressClassName"] == ingress["spec"]["ingressClassName"]
-    dns = controller["spec"]["loadBalancerAnnotations"]["service.beta.kubernetes.io/azure-dns-label-name"]
-    assert dns == VALUES["INGRESS_DNS_LABEL"]
+    assert (
+        ingress["spec"]["ingressClassName"] == "webapprouting.kubernetes.azure.com"
+    )  # the add-on's default controller
 
 
 def test_the_api_has_probes_and_room_for_an_upload_in_temporary_disk() -> None:
@@ -161,7 +159,10 @@ def test_the_script_can_use_an_image_built_elsewhere_and_checks_that_it_exists()
     assert "SKIP_BUILD:-0" in script and "az acr repository show" in script
 
 
-def test_the_ingress_runs_one_pod_so_the_single_node_has_room_for_the_api() -> None:
-    controller = one("NginxIngressController")
-    assert controller["spec"]["scaling"]["minReplicas"] == 1 and controller["spec"]["scaling"]["maxReplicas"] == 1
-    assert "patch nginxingresscontroller default" in (DEPLOY / "deploy.sh").read_text(encoding="utf-8")
+def test_the_default_controller_is_the_only_ingress_and_runs_one_pod_with_the_dns_label() -> None:
+    script = (DEPLOY / "deploy.sh").read_text(encoding="utf-8")
+    assert "patch nginxingresscontroller default" in script and '"minReplicas\\":1' in script
+    assert "azure-dns-label-name" in script and "$INGRESS_DNS_LABEL" in script
+    kinds = [d["kind"] for docs in render().values() for d in docs]
+    assert "NginxIngressController" not in kinds  # a second controller does not fit the single node
+    assert "delete nginxingresscontroller file-service --ignore-not-found" in script  # cleans up the earlier version

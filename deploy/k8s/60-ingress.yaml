@@ -1,20 +1,8 @@
-# Public address through the AKS managed NGINX (app routing add-on). No domain yet (decision D6): the address is the
-# Azure-provided DNS name  <INGRESS_DNS_LABEL>.<region>.cloudapp.azure.com  and the traffic is plain HTTP until a
-# domain and a certificate exist. HTTP is fine for a smoke test with fake tokens and NOT for real users.
-apiVersion: approuting.kubernetes.azure.com/v1alpha1
-kind: NginxIngressController
-metadata:
-  name: file-service
-spec:
-  ingressClassName: file-service.webapprouting.kubernetes.azure.com
-  controllerNamePrefix: file-service
-  # One node, 2 vCPU: each NGINX pod requests 500m CPU and the default is two pods, which left no room for the API.
-  scaling:
-    minReplicas: 1
-    maxReplicas: 1
-  loadBalancerAnnotations:
-    service.beta.kubernetes.io/azure-dns-label-name: "${INGRESS_DNS_LABEL}"
----
+# Public address through the AKS managed NGINX (app routing add-on), using its DEFAULT controller. A second controller
+# does not fit on the one-node cluster (each NGINX pod requests 500m CPU and AKS's own pods take about 1100m of the
+# node's 1900m). No domain yet (decision D6): the address is the Azure-provided DNS name
+# <INGRESS_DNS_LABEL>.<region>.cloudapp.azure.com, put on the default controller by deploy.sh. Traffic is plain HTTP
+# until a domain and a certificate exist: fine for a smoke test with fake tokens, NOT for real users.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -27,7 +15,7 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "700"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "700"
 spec:
-  ingressClassName: file-service.webapprouting.kubernetes.azure.com
+  ingressClassName: webapprouting.kubernetes.azure.com
   rules:
     - http:
         paths:

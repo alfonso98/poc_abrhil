@@ -60,8 +60,8 @@ fi
 az aks get-credentials -g "$RESOURCE_GROUP" -n "$AKS_NAME" --overwrite-existing >/dev/null
 
 export IMAGE AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_STORAGE_ACCOUNT_URL AZURE_STORAGE_CONTAINER \
-  SCAN_LOG_WORKSPACE_ID APP_DB_ROLE INGRESS_DNS_LABEL
-VARS='${IMAGE} ${AZURE_CLIENT_ID} ${AZURE_TENANT_ID} ${AZURE_STORAGE_ACCOUNT_URL} ${AZURE_STORAGE_CONTAINER} ${SCAN_LOG_WORKSPACE_ID} ${APP_DB_ROLE} ${INGRESS_DNS_LABEL}'
+  SCAN_LOG_WORKSPACE_ID APP_DB_ROLE
+VARS='${IMAGE} ${AZURE_CLIENT_ID} ${AZURE_TENANT_ID} ${AZURE_STORAGE_ACCOUNT_URL} ${AZURE_STORAGE_CONTAINER} ${SCAN_LOG_WORKSPACE_ID} ${APP_DB_ROLE}'
 apply() { envsubst "$VARS" < "deploy/k8s/$1" | kubectl apply -f -; }
 
 apply 00-namespace.yaml
@@ -99,10 +99,11 @@ fi
 kubectl -n file-service logs job/file-service-migrate --tail=10
 
 apply 60-ingress.yaml
-# The add-on also runs its own "default" controller that nothing here uses. On a one-node cluster its two pods
-# (500m CPU each) crowd out the API, so keep it at one pod. Best effort: the add-on may not allow editing it.
-kubectl patch nginxingresscontroller default --type merge \
-  -p '{"spec":{"scaling":{"minReplicas":1,"maxReplicas":1}}}' || echo "Could not shrink the default ingress controller (ignored)."
+# The add-on's DEFAULT controller serves the ingress. One pod (500m CPU) is all a one-node cluster can spare, and the
+# Azure DNS label goes on its public address. An earlier version created a second controller; remove it if it exists.
+kubectl delete nginxingresscontroller file-service --ignore-not-found
+kubectl patch nginxingresscontroller default --type merge -p \
+  "{\"spec\":{\"scaling\":{\"minReplicas\":1,\"maxReplicas\":1},\"loadBalancerAnnotations\":{\"service.beta.kubernetes.io/azure-dns-label-name\":\"$INGRESS_DNS_LABEL\"}}}"
 apply 40-api.yaml
 apply 50-reconcile-cronjob.yaml
 kubectl -n file-service rollout status deployment/file-service-api --timeout=300s
